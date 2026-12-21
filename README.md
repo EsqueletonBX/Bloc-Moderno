@@ -4,7 +4,7 @@
 
 Alternativa gratis al Bloc de notas de Windows, para Windows 10 y 11 de 64 bits. En español y sin publicidad.
 
-**[Descargar la última versión](https://github.com/EsqueletonBX/Bloc-Moderno/releases/latest/download/BlocModerno-Instalador.exe)** | [Versiones anteriores](../../releases) | [Página](https://esqueletonbx.github.io/bloc-de-notas.html)
+**[Descargar la última versión](https://github.com/EsqueletonBX/Bloc-Moderno/releases/latest/download/BlocModerno-Instalador.exe)** | [Versiones anteriores](../../releases) | [Página](https://esqueletonbxapp.netlify.app/bloc-de-notas.html)
 
 ![Bloc Moderno con un texto con títulos y una tabla de gastos](img/bloc1.webp)
 
@@ -27,6 +27,8 @@ Buscador con reemplazo y números de línea, para cuando el texto es código o c
 
 1. Descargá `BlocModerno-Instalador.exe`.
 2. Abrilo y tocá **Instalar**. No pide permisos de administrador.
+
+Es liviano: abierto y sin usar, ocupa unos 17 MB de memoria.
 
 Está hecho en AutoHotkey 2.0.35 y compilado a .exe: no hace falta tener AutoHotkey.
 
@@ -55,6 +57,10 @@ Buscan solos si hay una versión nueva y te avisan. La instalás cuando quieras,
 **¿Qué datos envían?**
 
 Ninguno tuyo. Solo se conectan para ver si hay una versión nueva y, en la calculadora, para traer las cotizaciones.
+
+**¿Consumen mucha memoria?**
+
+No. Abiertos y sin usar, la Calculadora Moderna ocupa unos 8 MB de memoria, la Grabadora Moderna unos 15 MB y el Bloc Moderno unos 17 MB, con menos del 1 % del procesador. Medido en una PC con un Intel N95; con archivos grandes o grabando, usan algo más.
 
 **¿Qué necesito para usarlos?**
 
