@@ -80,4 +80,4 @@ Como cualquier otro: Configuración, Aplicaciones, Aplicaciones instaladas.
 - [Grabadora Moderna](https://github.com/EsqueletonBX/Grabadora-Moderna): alternativa a la Grabadora de sonidos de Windows
 - [Ejecutar Moderno](https://github.com/EsqueletonBX/Ejecutar-Moderno): alternativa al Ejecutar de Windows
 
-Hecho por EsqueletonBX.
+Hecho por mi (EsqueletonBX).
