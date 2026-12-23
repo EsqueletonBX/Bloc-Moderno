@@ -2,8 +2,8 @@
 ;@Ahk2Exe-SetProductName Bloc Moderno
 ;@Ahk2Exe-SetCompanyName EsqueletonBX
 ;@Ahk2Exe-SetCopyright © 2026 EsqueletonBX
-;@Ahk2Exe-SetFileVersion 1.4.8
-;@Ahk2Exe-SetProductVersion 1.4.8
+;@Ahk2Exe-SetFileVersion 1.6.0
+;@Ahk2Exe-SetProductVersion 1.6.0
 ;@Ahk2Exe-SetOrigFilename BlocModerno.exe
 
 #Requires AutoHotkey v2.0
@@ -45,7 +45,11 @@ class Gfx {
         this.negrita := !this.fam["s"]
         if this.negrita
             this.fam["s"] := this.fam["n"]
+        SetTimer(ObjBindMethod(this, "Recorta"), -6000)    ; ya arrancó: lo que usó para abrirse se lo devuelve a Windows
     }
+    ; Devuelve a Windows la memoria que el programa ya no está usando (la de arrancar, la de una pantalla que
+    ; se cerró). No pierde nada: si vuelve a necesitar algo, Windows se lo da al instante
+    static Recorta(*) => DllCall("psapi\EmptyWorkingSet", "ptr", -1)
     static Familia(lista, &hay) {
         for n in lista
             if !DllCall("gdiplus\GdipCreateFontFamilyFromName", "wstr", n, "ptr", 0, "ptr*", &f := 0) && f {
@@ -80,6 +84,9 @@ class Gfx {
         DllCall("gdiplus\GdipScaleWorldTransform", "ptr", g, "float", this.esc, "float", this.esc, "int", 0)
         this.g := g
     }
+    ; ¿el botón principal del mouse está apretado ahora mismo? Pregunta al mouse directamente:
+    ; GetKeyState contesta según el último aviso leído, y si el de «soltó» se perdió, sigue diciendo que sí
+    static BotonAbajo() => DllCall("GetAsyncKeyState", "int", DllCall("GetSystemMetrics", "int", 23) ? 2 : 1, "short") < 0
     static Seccion(pw, ph, &hb, &bits) {                    ; superficie de 32 bits con su propio DC
         bi := Buffer(40, 0), NumPut("uint", 40, "int", pw, "int", -ph, "ushort", 1, "ushort", 32, bi)
         dc := DllCall("CreateCompatibleDC", "ptr", 0, "ptr")
@@ -124,6 +131,8 @@ class Gfx {
     }
     static Camino(x, y, w, h, r) {
         DllCall("gdiplus\GdipCreatePath", "int", 0, "ptr*", &p := 0)
+        if (Tema.redondo && r >= 4 && r <= 7)               ; controles más redondos; el borde de la ventana (8, o 7,4 con el grosor) queda
+            r *= 1.75                                       ; igual, para que coincida con la esquina que pone Windows
         r := Min(r, w / 2, h / 2)
         if (r <= 0)
             DllCall("gdiplus\GdipAddPathRectangle", "ptr", p, "float", x, "float", y, "float", w, "float", h)
@@ -146,7 +155,14 @@ class Gfx {
         if this.Fuera(x, y, w, h)
             return
         p := this.Camino(x + t / 2, y + t / 2, w - t, h - t, r - t / 2)
-        DllCall("gdiplus\GdipDrawPath", "ptr", this.g, "ptr", this.Lapiz(c, t), "ptr", p)
+        if (Tema.redondo && c = Tema.P.borde && h > 8) {    ; borde de vidrio: más claro arriba, casi nada abajo
+            d := Tema.P.oscuro
+            DllCall("gdiplus\GdipCreateLineBrushFromRect", "ptr", this.RectF(x, y - 1, w, h + 2), "uint", d ? 0x4CFFFFFF : 0xE6FFFFFF, "uint", d ? 0x0CFFFFFF : 0x26FFFFFF, "int", 1, "int", 0, "ptr*", &b := 0)
+            DllCall("gdiplus\GdipCreatePen2", "ptr", b, "float", t, "int", 2, "ptr*", &pn := 0)
+            DllCall("gdiplus\GdipDrawPath", "ptr", this.g, "ptr", pn, "ptr", p)
+            DllCall("gdiplus\GdipDeletePen", "ptr", pn), DllCall("gdiplus\GdipDeleteBrush", "ptr", b)
+        } else
+            DllCall("gdiplus\GdipDrawPath", "ptr", this.g, "ptr", this.Lapiz(c, t), "ptr", p)
         DllCall("gdiplus\GdipDeletePath", "ptr", p)
     }
     ; degradado lineal vertical (vert) u horizontal
@@ -200,13 +216,15 @@ class Gfx {
         return this.formatos[k] := f
     }
     ; al: 0 izquierda, 1 centro, 2 derecha.  f: n normal, s seminegrita, l grande, m monoespaciada
-    static Texto(t, x, y, w, h, tam, c, al := 0, f := "n", corta := false) {
+    static Texto(t, x, y, w, h, tam, c, al := 0, f := "n", corta := false) => this.TextoC(Tr(t), x, y, w, h, tam, c, al, f, corta)
+    static TextoC(t, x, y, w, h, tam, c, al := 0, f := "n", corta := false) {
         if (t = "" || this.Fuera(x, y, w, h))
             return
         DllCall("gdiplus\GdipDrawString", "ptr", this.g, "wstr", t, "int", -1, "ptr", this.Fuente(tam, f)
             , "ptr", this.RectF(x, y, w, h), "ptr", this.Formato(al, corta), "ptr", this.Pincel(c))
     }
-    static Mide(t, tam, f := "n") {
+    static Mide(t, tam, f := "n") => this.MideC(Tr(t), tam, f)
+    static MideC(t, tam, f := "n") {
         if (t = "")
             return 0
         r := Buffer(16, 0)
@@ -274,6 +292,22 @@ class Tema {
         , "Rosa", [0xFF9CC8, 0xB8306F], "Naranja", [0xFFB26B, 0xB0530A], "Rojo", [0xFF99A4, 0xC42B1C], "Amarillo", [0xF9D65C, 0x7A5C00])
     static ordenCol := ["Sistema", "Celeste", "Menta", "Violeta", "Rosa", "Naranja", "Rojo", "Amarillo"]
     static P := {}, opaco := false, falso := false, motor := "Automático", falla := false, intens := "Normal", plano := false, tono := "Predeterminado", tonos := ["Predeterminado", "Grafito"]
+    ; HyperGlass: los mismos ajustes que rustyfiles, de 0 a 100
+    static vivo := true, escarcha := 52, tinte := 50, refraccion := 67, saturacion := 62, capa := 50, refMax := true, congela := true, vidrioWin := true, redondo := false
+    ; los mismos valores de fábrica que rustyfiles
+    static vidrioD := Map("escarcha", 52, "tinte", 50, "refraccion", 67, "saturacion", 62, "capa", 50), vidrioL := Map("vivo", 1, "refMax", 1, "congela", 1, "vidrioWin", 1)
+    static LeeVidrio(L) {                                   ; L: (clave, valor si no está) => valor guardado
+        for k, d in this.vidrioD
+            try this.%k% := Max(0, Min(100, Integer(L(k, d))))
+        for k, d in this.vidrioL
+            this.%k% := L(k, d) = 1
+    }
+    static GuardaVidrio(d) {                                ; agrega al mapa de config lo del vidrio
+        for k in this.vidrioD
+            d[k] := this.%k%
+        for k in this.vidrioL
+            d[k] := this.%k% ? 1 : 0
+    }
 
     static Col(rgb, a) => (Round(a * 255) << 24) | rgb
     static Mezcla(c1, c2, t) {
@@ -301,21 +335,25 @@ class Tema {
         d := this.EsOscuro(), ac := this.Acentos()[d ? 1 : 2]
         C := ObjBindMethod(this, "Col"), t := d ? 0xFFFFFF : 0
         vidrio := this.material = "HyperGlass"
+        this.redondo := vidrio && !this.plano               ; HyperGlass: controles más redondos y con borde de vidrio
         lum := (0.299 * (ac >> 16 & 255) + 0.587 * (ac >> 8 & 255) + 0.114 * (ac & 255))
         it := this.intens = "Más transparente" ? 0.55 : this.intens = "Más opaco" ? 1.6 : 1
+        cp := this.capa / 100
         ; tonos lisos oscuros: ventana, panel y menús. Los mismos que usa rustyfiles cuando Windows no muestra la transparencia
-        liso := this.tono = "Grafito" ? [0xFF202226, 0xFF1A1C1F, 0xFF2A2C2F] : this.plano && this.material = "Acrílico" ? [0xFF3F3F3F, 0xFF2C2C2C, 0xFF383838] : [0xFF202020, 0xFF1B1B1B, 0xFF2C2C2C]
+        liso := this.tono = "Grafito" ? [0xFF202226, 0xFF1A1C1F, 0xFF2A2C2F] : this.plano && this.material = "Acrílico" ? [0xFF2D2D2D, 0xFF222222, 0xFF2F2F2F] : [0xFF202020, 0xFF1B1B1B, 0xFF2C2C2C]
         this.P := {
             oscuro: d,
-            fondo: this.plano ? (d ? liso[1] : 0xFFEEF1F5) : C(d ? 0x202020 : 0xF3F3F3, Min(0.95, it * (vidrio ? (d ? 0.16 : 0.22) : d ? 0.40 : 0.30))),
-            panel: this.plano ? (d ? liso[2] : 0xFFFAFBFD) : C(d ? 0x141414 : 0xFFFFFF, Min(0.95, it * (vidrio ? 0.40 : d ? 0.45 : 0.50))),
+            fondo: this.plano ? (d ? liso[1] : 0xFFEEF1F5) : C(d ? (this.tono = "Grafito" ? 0x202226 : 0x202020) : 0xF3F3F3, Min(0.95, it * (vidrio ? (this.win ? this.tinte / 100 * 0.4 : (d ? 0.32 : 0.44) * this.capa / 100) : d ? 0.40 : 0.30))),
+            panel: this.plano ? (d ? liso[2] : 0xFFFAFBFD) : C(d ? 0x141414 : 0xFFFFFF, Min(0.95, it * (vidrio ? 0.80 * this.capa / 100 : d ? 0.45 : 0.50))),
             hoja: d ? liso[2] : 0xFFFBFCFD,
             tarjeta: d ? liso[3] : 0xFFF9F9F9,
             borde: C(t, d ? 0.08 : 0.09), divisor: C(t, 0.07),
             texto: C(t, d ? 0.97 : 0.92), texto2: C(t, d ? 0.82 : 0.70), texto3: C(t, d ? 0.60 : 0.55),
             sobre: C(t, d ? 0.07 : 0.045), aprieta: C(t, d ? 0.12 : 0.08), sel: C(t, d ? 0.09 : 0.065),
-            num: d ? C(0xFFFFFF, 0.085) : C(0xFFFFFF, 0.78), fun: d ? C(0xFFFFFF, 0.042) : C(0xFFFFFF, 0.40),
-            campo: d ? C(0, 0.24) : C(0xFFFFFF, 0.75),
+            ; HyperGlass: la capa de superficie decide cuánto tapan el vidrio las tarjetas, los botones y los campos
+            num: vidrio && !this.plano ? (d ? C(0x3C3C3C, 0.08 + cp * 0.72) : C(0xFFFFFF, 0.25 + cp * 0.65)) : d ? C(0xFFFFFF, 0.085) : C(0xFFFFFF, 0.78),
+            fun: vidrio && !this.plano ? (d ? C(0x2C2C2C, cp * 0.75) : C(0xFFFFFF, 0.10 + cp * 0.70)) : d ? C(0xFFFFFF, 0.042) : C(0xFFFFFF, 0.40),
+            campo: vidrio && !this.plano ? (d ? C(0x161616, 0.10 + cp * 0.65) : C(0xFFFFFF, 0.30 + cp * 0.60)) : d ? C(0, 0.24) : C(0xFFFFFF, 0.75),
             acento: C(ac, 1), acento2: C(ac, d ? 0.20 : 0.14), acSel: C(ac, 0.35),
             enAcento: lum > 145 ? C(0, 0.90) : 0xFFFFFFFF, peligro: d ? 0xFFFF99A4 : 0xFFC42B1C
         }
@@ -324,21 +362,37 @@ class Tema {
         try return DllCall("dwmapi\DwmSetWindowAttribute", "ptr", h, "int", atr, "uint*", v, "int", 4, "int")
         return -1
     }
+    static win := false, porque := ""
+    static UsaWindows() => this.material = "HyperGlass" && this.win
     static SinTransp() => !RegRead("HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1)
     static Aplica(h) {
         comp := Integer(StrSplit(A_OSVersion, ".")[3]), m := this.material
         ; Igual que RustyFiles: si Windows no muestra transparencias, todos menos HyperGlass usan el mismo tono liso
         this.plano := m = "Sólido" || m != "HyperGlass" && this.motor = "Automático" && (this.falla || this.SinTransp() || comp < (m = "Acrílico" ? 22621 : 22000))
+        if (m = "Acrílico" && this.motor = "Automático")   ; igual que en rustyfiles: el acrílico es un gris liso, sin nada atrás
+            this.plano := true
+        ; HyperGlass con el motor de Windows: el desenfoque lo pone Windows, con la placa de video. En Windows 11 22H2
+        ; o más nuevo, su acrílico; antes, el de Windows 10 si este programa lo tiene. Si no, el vidrio propio
+        this.win := m = "HyperGlass" && this.vidrioWin && this.motor = "Automático" && !this.SinTransp() && (comp >= 22621 || comp >= 17134 && this.HasMethod("Compo"))
+        this.porque := !this.vidrioWin ? "" : this.win ? (comp >= 22621 ? "Acrílico de Windows 11 (compilación " comp ")" : "Acrílico de Windows 10 (compilación " comp ")")
+            : this.SinTransp() ? "Los efectos de transparencia de Windows están apagados: se usa el propio"
+            : this.motor != "Automático" ? "El origen del efecto no está en Automático: se usa el propio"
+            : "Esta versión de Windows (compilación " comp ") no lo tiene: se usa el propio"
         this.Arma(), d := this.P.oscuro
         this.Dwm(h, 20, d), this.Dwm(h, 33, 2)              ; barra oscura, esquinas redondeadas
         this.Dwm(h, 35, 0xFFFFFFFE)                         ; sin el color de acento de Windows en la franja del título
+        this.Dwm(h, 34, m = "HyperGlass" ? 0xFFFFFFFE : 0xFFFFFFFF)     ; HyperGlass: sin el borde fino de Windows, el programa dibuja el suyo
         this.opaco := this.plano
         tipo := m = "Mica" ? 2 : m = "Acrílico" ? 3 : m = "Mica Alt" ? 4 : 1
         entera := false
-        this.falso := m != "Sólido" && (this.motor = "Fondo de pantalla" || this.motor = "Automático" && m = "HyperGlass")
+        ; HyperGlass con el motor de Windows: el desenfoque lo pone Windows (con la placa de video). Si Windows
+        ; no muestra transparencias, o es muy viejo, usa el vidrio propio
+        this.falso := m != "Sólido" && (this.motor = "Fondo de pantalla" || this.motor = "Automático" && m = "HyperGlass" && !this.win)
         if (this.falso || this.plano)
             tipo := 0, m := ""
-        if (tipo > 1 && comp >= 22621)                      ; Windows 11 22H2 o posterior
+        if (this.win && comp >= 22621)                      ; Windows 11: su propio acrílico, detrás de toda la ventana
+            this.Dwm(h, 38, 3), entera := true
+        else if (tipo > 1 && comp >= 22621)                      ; Windows 11 22H2 o posterior
             this.Dwm(h, 38, tipo), entera := true
         else {
             if (comp >= 22621)
@@ -352,6 +406,8 @@ class Tema {
         }
         this.entera := entera, this.Margen(h)
         DllCall("SendMessageW", "ptr", h, "uint", 0x86, "ptr", 1, "ptr", -1)     ; activa: si no, Windows pinta el material gris liso
+        if (h = App.hwnd)
+            Papel.Afinidad(h)
     }
     static entera := false
     ; el material solo va detrás de la barra de arriba y la de estado: así el texto siempre tiene fondo firme
@@ -418,10 +474,23 @@ class Papel {
         return NumGet(mi, 4, "int") "|" NumGet(mi, 8, "int") "|" NumGet(mi, 12, "int") "|" NumGet(mi, 16, "int")
     }
     static Completa() {                                     ; el fondo borroso y teñido, a tamaño real
+        if this.Vivo() {                                    ; HyperGlass en vivo: lo de atrás se copia de la pantalla
+            this.mon := StrSplit(this.Monitor(App.hwnd), "|"), this.mon[3] -= this.mon[1], this.mon[4] -= this.mon[2]
+            if this.hdc
+                DllCall("DeleteDC", "ptr", this.hdc), DllCall("DeleteObject", "ptr", this.hbm)
+            this.hdc := Gfx.Seccion(this.mon[3], this.mon[4], &hb, &bits), this.hbm := hb, this.hbits := bits
+            ; hasta que llegue la primera copia: el tono del tema, no negro
+            DllCall("gdiplus\GdipCreateBitmapFromScan0", "int", this.mon[3], "int", this.mon[4], "int", this.mon[3] * 4, "int", 0xE200B, "ptr", bits, "ptr*", &im := 0)
+            DllCall("gdiplus\GdipGetImageGraphicsContext", "ptr", im, "ptr*", &g := 0)
+            DllCall("gdiplus\GdipGraphicsClear", "ptr", g, "uint", Tema.P.oscuro ? 0xFF1C1C1C : 0xFFF3F3F3)
+            DllCall("gdiplus\GdipDeleteGraphics", "ptr", g), DllCall("gdiplus\GdipDisposeImage", "ptr", im)
+            this.clave := "vivo", this.reg := "", this.kPrev := ""
+            return
+        }
         this.Prepara(App.hwnd), w := this.mon[3], h := this.mon[4]
         if this.hdc
             DllCall("DeleteDC", "ptr", this.hdc), DllCall("DeleteObject", "ptr", this.hbm)
-        this.hdc := Gfx.Seccion(w, h, &hb, &bits), this.hbm := hb
+        this.hdc := Gfx.Seccion(w, h, &hb, &bits), this.hbm := hb, this.hbits := bits
         DllCall("gdiplus\GdipCreateBitmapFromScan0", "int", w, "int", h, "int", w * 4, "int", 0xE200B, "ptr", bits, "ptr*", &im := 0)
         DllCall("gdiplus\GdipGetImageGraphicsContext", "ptr", im, "ptr*", &g := 0)
         DllCall("gdiplus\GdipSetInterpolationMode", "ptr", g, "int", 3), DllCall("gdiplus\GdipSetPixelOffsetMode", "ptr", g, "int", 4)
@@ -433,7 +502,18 @@ class Papel {
     }
     ; px, py: posición en pantalla para la que se arma (si no, la actual)
     static Junta(x, y, w, h, px := "", py := "") {          ; fondo + interfaz de una zona. Devuelve el DC listo para mostrar
-        k := this.Monitor(App.hwnd) "|" Tema.material "|" Tema.P.oscuro
+        Critical
+        if (this.ocupado || this.juntando) && this.jdc      ; se metió en el medio de otra: usa lo que ya está armado
+            return this.jdc
+        this.juntando := true
+        try
+            return this.Junta2(x, y, w, h, px, py)
+        finally
+            this.juntando := false
+    }
+    static juntando := false
+    static Junta2(x, y, w, h, px, py) {
+        k := this.Llave(App.hwnd)
         if (k != this.lista || this.clave = "")
             this.Completa(), this.lista := k
         if (this.jw != Gfx.w || this.jh != Gfx.h) {
@@ -443,6 +523,8 @@ class Papel {
         }
         if (px = "")
             b := Buffer(8, 0), DllCall("ClientToScreen", "ptr", App.hwnd, "ptr", b), px := NumGet(b, 0, "int"), py := NumGet(b, 4, "int")
+        if (this.Vivo() && !this.moviendo && this.reg != px "|" py "|" Gfx.w "|" Gfx.h "|" this.Ajustes())
+            this.Captura(px, py)
         sx := px - this.mon[1] + x, sy := py - this.mon[2] + y
         if (sx < 0 || sy < 0 || sx + w > this.mon[3] || sy + h > this.mon[4])
             DllCall("PatBlt", "ptr", this.jdc, "int", x, "int", y, "int", w, "int", h, "uint", 0x42)
@@ -450,6 +532,228 @@ class Papel {
         DllCall("gdi32\GdiAlphaBlend", "ptr", this.jdc, "int", x, "int", y, "int", w, "int", h, "ptr", Gfx.hdc, "int", x, "int", y, "int", w, "int", h, "uint", 0x01FF0000)
         return this.jdc
     }
+    ; ── HyperGlass en vivo: copia lo que hay detrás de la ventana (íconos y otras ventanas) ──
+    ; La ventana se excluye de las capturas de pantalla, así la copia muestra lo que tapa.
+    static hbits := 0, reg := "", kPrev := "", fVive := 0, fuente := 0
+    static cdc := 0, cbm := 0, cw := 0, ch := 0, sdc := 0, sbm := 0, sbits := 0, sAw := 0, sAh := 0, tdc := 0, tbm := 0, prev := Buffer(0), ocupado := false
+    static vivoOk := Integer(StrSplit(A_OSVersion, ".")[3]) >= 19041          ; Windows 10 2004 o posterior
+    static Llave(h) => this.Monitor(h) "|" Tema.material "|" Tema.P.oscuro "|" (this.Vivo() ? 1 : 0)      ; si cambia, hay que rehacer el fondo
+    static Vivo() => this.vivoOk && Tema.vivo && Tema.falso && Tema.material = "HyperGlass"
+    ; Para copiar lo de atrás, la ventana se saca de las capturas (afinidad). Solo se hace mientras
+    ; el vidrio se está actualizando: si la ventana no está al frente, o justo antes de una captura
+    ; de pantalla (Win+Mayús+S o Impr Pant), se vuelve a mostrar con la última imagen del vidrio.
+    static afin := false, afinT := 0, pausa := 0, conTeclas := false      ; ojo: «teclas» chocaría con el método Teclas
+    static PonAfin(h, on) {
+        if (on = this.afin)
+            return true
+        if this.fuente                                      ; pruebas: no hace falta sacarla de las capturas
+            return (this.afin := on, true)
+        if !DllCall("SetWindowDisplayAffinity", "ptr", h, "uint", on ? 0x11 : 0) {
+            if on
+                this.vivoOk := false                        ; este Windows no lo deja: queda el fondo de pantalla
+            return false
+        }
+        this.afin := on, this.afinT := A_TickCount + 150    ; Windows tarda un par de cuadros en aplicarlo
+        return true
+    }
+    static moviendo := false, conMover := false
+    static MMover(w, l, m, h) {                             ; 0x231 empieza a arrastrar · 0x232 lo suelta
+        if (h != App.hwnd || !this.Vivo())
+            return
+        Critical
+        b := Buffer(8, 0), DllCall("ClientToScreen", "ptr", h, "ptr", b), px := NumGet(b, 0, "int"), py := NumGet(b, 4, "int")
+        if (m = 0x231) {
+            this.moviendo := false
+            ; (se probó copiar en cada movimiento: con el procesador no llega a tiempo, quedan copias fantasma y se traba)
+            if this.Captura(px, py, true)                   ; todo el monitor de una vez; si no se pudo, sigue copiando en cada movimiento
+                this.moviendo := true, this.kPrev := ""
+        } else if this.moviendo {
+            this.moviendo := false, this.reg := "", this.kPrev := ""
+            this.Junta(0, 0, Gfx.w, Gfx.h, px, py)          ; vuelve a copiar solo lo de atrás, con la refracción
+            dc := DllCall("GetDCEx", "ptr", h, "ptr", 0, "uint", 0xA, "ptr")
+            DllCall("BitBlt", "ptr", dc, "int", 0, "int", 0, "int", Gfx.w, "int", Gfx.h, "ptr", this.jdc, "int", 0, "int", 0, "uint", 0xCC0020)
+            DllCall("ReleaseDC", "ptr", h, "ptr", dc)
+        }
+    }
+    static PuedeCopiar() => this.fuente || this.afin && A_TickCount >= this.afinT
+    static Afinidad(h) {
+        on := this.Vivo()
+        if (on && !this.PonAfin(h, true))
+            on := false
+        if (!on && !this.fuente)                            ; sin vidrio propio: siempre vuelve a salir en las capturas
+            DllCall("SetWindowDisplayAffinity", "ptr", h, "uint", 0), this.afin := false
+        if !this.fVive
+            this.fVive := ObjBindMethod(this, "Vive")
+        SetTimer(this.fVive, on ? 120 : 0), this.clave := "", this.reg := "", this.Teclas(on)
+        if (on && !this.conMover)
+            OnMessage(0x231, ObjBindMethod(this, "MMover")), OnMessage(0x232, ObjBindMethod(this, "MMover")), this.conMover := true
+    }
+    static Teclas(on) {                                     ; atajos de captura de pantalla de Windows
+        if (on = this.conTeclas)
+            return
+        for t in ["$#+s", "$PrintScreen", "$#PrintScreen", "$!PrintScreen"]
+            try Hotkey(t, ObjBindMethod(this, "Foto", SubStr(t, 2)), on ? "On" : "Off")
+        this.conTeclas := on
+    }
+    static Foto(tecla, *) {                                 ; antes de la captura, la ventana vuelve a aparecer
+        this.pausa := A_TickCount + 3000
+        if this.afin {
+            this.PonAfin(App.hwnd, false)
+            loop 2
+                try DllCall("dwmapi\DwmFlush")
+        }
+        SendInput(tecla = "#+s" ? "{Blind}s" : "{Blind}{PrintScreen}")
+    }
+    static Ajustes() => Tema.escarcha "|" Tema.tinte "|" Tema.refraccion "|" Tema.saturacion "|" Tema.capa "|" Tema.P.oscuro "|" Tema.tono "|" (Tema.refMax && DllCall("IsZoomed", "ptr", App.hwnd))
+    static Vive() {                                         ; cada 120 ms: si cambió lo de atrás, lo vuelve a mostrar
+        Critical                                            ; sin esto, un dibujo podía meterse en el medio y cambiar las superficies que se están usando
+        h := App.hwnd
+        if (!this.Vivo() || !Gfx.g || !DllCall("IsWindowVisible", "ptr", h) || DllCall("IsIconic", "ptr", h))
+            return
+        if (A_TickCount < this.pausa)                      ; se está sacando una captura de pantalla
+            return
+        if (Tema.congela && DllCall("GetForegroundWindow", "ptr") != h)
+            return this.PonAfin(h, false)                   ; congelado: no copia nada, así que puede salir en las capturas
+        if !this.afin
+            return this.PonAfin(h, true)                    ; volvió al frente: la saca de las capturas y espera a que se aplique
+        if (App.pintando || App.sucio != "" || GetKeyState("LButton", "P") && App.HasOwnProp("arrastre") && App.arrastre)
+            return
+        b := Buffer(8, 0), DllCall("ClientToScreen", "ptr", h, "ptr", b), px := NumGet(b, 0, "int"), py := NumGet(b, 4, "int")
+        if (this.Llave(h) != this.lista || this.clave = "")
+            return App.Refresca()
+        if !this.Captura(px, py)
+            return
+        this.Junta(0, 0, Gfx.w, Gfx.h, px, py)
+        dc := DllCall("GetDCEx", "ptr", h, "ptr", 0, "uint", 0xA, "ptr")
+        DllCall("BitBlt", "ptr", dc, "int", 0, "int", 0, "int", Gfx.w, "int", Gfx.h, "ptr", this.jdc, "int", 0, "int", 0, "uint", 0xCC0020)
+        DllCall("ReleaseDC", "ptr", h, "ptr", dc)
+    }
+    static Suelta(dc, bm) {
+        if dc
+            DllCall("DeleteDC", "ptr", dc), DllCall("DeleteObject", "ptr", bm)
+    }
+    ; Copia la zona de la ventana (con margen), la desenfoca, la tiñe y la deja en el fondo.
+    ; Devuelve false si lo de atrás no cambió desde la última vez.
+    static Captura(px, py, todo := false) {
+        Critical
+        if this.ocupado                                     ; nunca dos a la vez: la segunda usaría superficies que la primera está cambiando
+            return false
+        this.ocupado := true
+        try
+            return this.Captura2(px, py, todo)
+        finally
+            this.ocupado := false
+    }
+    ; todo: copia el monitor entero (al empezar a arrastrar), para mover la ventana sin volver a copiar
+    static Captura2(px, py, todo := false) {
+        if !this.PuedeCopiar()                              ; la ventana todavía sale en la pantalla copiada: se copiaría a sí misma
+            return false
+        mx := this.mon[1], my := this.mon[2], ww := Gfx.w, wh := Gfx.h, m := 64
+        x0 := Max(mx, px - m), y0 := Max(my, py - m), x1 := Min(mx + this.mon[3], px + ww + m), y1 := Min(my + this.mon[4], py + wh + m)
+        if todo
+            x0 := mx, y0 := my, x1 := mx + this.mon[3], y1 := my + this.mon[4]
+        rw := x1 - x0, rh := y1 - y0
+        if (rw <= 0 || rh <= 0)
+            return false
+        if (rw > this.cw || rh > this.ch)
+            this.Suelta(this.cdc, this.cbm), this.cw := Max(rw, this.cw), this.ch := Max(rh, this.ch), this.cdc := Gfx.Seccion(this.cw, this.ch, &hb, &bits), this.cbm := hb
+        pan := this.fuente || DllCall("GetDC", "ptr", 0, "ptr")              ; fuente: solo para las pruebas
+        DllCall("BitBlt", "ptr", this.cdc, "int", 0, "int", 0, "int", rw, "int", rh, "ptr", pan, "int", x0, "int", y0, "uint", 0x40CC0020)
+        if !this.fuente
+            DllCall("ReleaseDC", "ptr", 0, "ptr", pan)
+        ; se trabaja a la mitad del tamaño: alcanza para el desenfoque y es cuatro veces más rápido
+        sw := Max(2, Ceil(rw / 2)), sh := Max(2, Ceil(rh / 2))
+        if (sw > this.sAw || sh > this.sAh) {                ; solo cambia si la zona crece, nunca al mover la escarcha
+            aw := Max(sw, Ceil(this.cw / 2) + 2), ah := Max(sh, Ceil(this.ch / 2) + 2)
+            this.Suelta(this.sdc, this.sbm), this.Suelta(this.tdc, this.tbm), this.sdc := this.tdc := 0
+            this.sdc := Gfx.Seccion(aw, ah, &hb, &bits), this.sbm := hb, this.sbits := bits
+            this.tdc := Gfx.Seccion(aw, ah, &hb2, &bits2), this.tbm := hb2
+            if (!bits || !bits2) {
+                this.Suelta(this.sdc, this.sbm), this.Suelta(this.tdc, this.tbm), this.sdc := this.tdc := this.sAw := this.sAh := 0
+                return false
+            }
+            this.sAw := aw, this.sAh := ah, this.prev := Buffer(aw * ah * 4, 0)
+        }
+        DllCall("SetStretchBltMode", "ptr", this.sdc, "int", 4), DllCall("SetBrushOrgEx", "ptr", this.sdc, "int", 0, "int", 0, "ptr", 0)
+        DllCall("StretchBlt", "ptr", this.sdc, "int", 0, "int", 0, "int", sw, "int", sh, "ptr", this.cdc, "int", 0, "int", 0, "int", rw, "int", rh, "uint", 0xCC0020)
+        DllCall("GdiFlush")
+        aj := this.Ajustes(), k := x0 "|" y0 "|" rw "|" rh "|" px "|" py "|" ww "|" wh "|" aj, n := this.sAw * 4 * sh
+        if (!todo && k == this.kPrev && DllCall("ntdll\RtlCompareMemory", "ptr", this.sbits, "ptr", this.prev, "uptr", n, "uptr") = n)
+            return (this.reg := px "|" py "|" ww "|" wh "|" aj, false)
+        DllCall("RtlMoveMemory", "ptr", this.prev, "ptr", this.sbits, "uptr", n), this.kPrev := k
+        this.Desenfoca(sw, sh, Round(Tema.escarcha / 100 * 24))
+        ; agranda lo chico sobre el fondo, con saturación y tinte
+        mw := this.mon[3], mh := this.mon[4]
+        DllCall("gdiplus\GdipCreateBitmapFromScan0", "int", mw, "int", mh, "int", mw * 4, "int", 0xE200B, "ptr", this.hbits, "ptr*", &dst := 0)
+        DllCall("gdiplus\GdipGetImageGraphicsContext", "ptr", dst, "ptr*", &g := 0)
+        DllCall("gdiplus\GdipSetInterpolationMode", "ptr", g, "int", 7), DllCall("gdiplus\GdipSetPixelOffsetMode", "ptr", g, "int", 4)
+        DllCall("gdiplus\GdipSetCompositingMode", "ptr", g, "int", 1)
+        DllCall("gdiplus\GdipCreateBitmapFromScan0", "int", sw, "int", sh, "int", this.sAw * 4, "int", 0x22009, "ptr", this.sbits, "ptr*", &src := 0)
+        at := this.Matriz()
+        dx := x0 - mx, dy := y0 - my
+        DllCall("gdiplus\GdipDrawImageRectRect", "ptr", g, "ptr", src, "float", dx, "float", dy, "float", rw, "float", rh
+            , "float", 0, "float", 0, "float", sw, "float", sh, "int", 2, "ptr", at, "ptr", 0, "ptr", 0)
+        DllCall("gdiplus\GdipSetCompositingMode", "ptr", g, "int", 0)
+        d := Tema.P.oscuro, sx := rw / sw, sy := rh / sh     ; píxeles de pantalla por píxel chico
+        ; refracción: en los bordes se ve lo que hay un poco más afuera, como a través de un vidrio grueso
+        if (!todo && Tema.refraccion > 0 && !(Tema.refMax && DllCall("IsZoomed", "ptr", App.hwnd))) {
+            b := Round((5 + Tema.refraccion / 100 * 17) * Gfx.esc), e := 1 + Tema.refraccion / 100 * 2.5, wx := px - x0, wy := py - y0
+            DllCall("gdiplus\GdipSetCompositingMode", "ptr", g, "int", 1)
+            for q in [[wx, wy, b, wh, wx - b * (e - 1), wy, b * e, wh], [wx + ww - b, wy, b, wh, wx + ww - b, wy, b * e, wh]
+                , [wx, wy, ww, b, wx, wy - b * (e - 1), ww, b * e], [wx, wy + wh - b, ww, b, wx, wy + wh - b, ww, b * e]]
+                DllCall("gdiplus\GdipDrawImageRectRect", "ptr", g, "ptr", src, "float", q[1] + dx, "float", q[2] + dy, "float", q[3], "float", q[4]
+                    , "float", q[5] / sx, "float", q[6] / sy, "float", q[7] / sx, "float", q[8] / sy, "int", 2, "ptr", at, "ptr", 0, "ptr", 0)
+            DllCall("gdiplus\GdipSetCompositingMode", "ptr", g, "int", 0)
+            a := Round(Tema.refraccion / 100 * (d ? 70 : 110)) << 24 | 0xFFFFFF
+            for q in [[wx, wy, b, wh, 0, a, 0], [wx + ww - b, wy, b, wh, 0, 0, a], [wx, wy, ww, b, 1, a, 0], [wx, wy + wh - b, ww, b, 1, 0, a]] {
+                DllCall("gdiplus\GdipCreateLineBrushFromRect", "ptr", Gfx.RectF(q[1] + dx - 1, q[2] + dy - 1, q[3] + 2, q[4] + 2), "uint", q[6], "uint", q[7], "int", q[5], "int", 0, "ptr*", &br := 0)
+                DllCall("gdiplus\GdipFillRectangle", "ptr", g, "ptr", br, "float", q[1] + dx, "float", q[2] + dy, "float", q[3], "float", q[4])
+                DllCall("gdiplus\GdipDeleteBrush", "ptr", br)
+            }
+        }
+        DllCall("gdiplus\GdipDisposeImageAttributes", "ptr", at), DllCall("gdiplus\GdipDisposeImage", "ptr", src)
+        DllCall("gdiplus\GdipFlush", "ptr", g, "int", 1), DllCall("gdiplus\GdipDeleteGraphics", "ptr", g), DllCall("gdiplus\GdipDisposeImage", "ptr", dst)
+        DllCall("GdiFlush")
+        this.reg := px "|" py "|" ww "|" wh "|" aj
+        return true
+    }
+    ; Desenfoque parejo con GDI puro (anda igual en cualquier equipo): cada pasada promedia
+    ; la imagen con una copia corrida 1, 2, 4, 8… píxeles, para un lado y para el otro.
+    ; Juntas dan una campana suave, sin cuadraditos.
+    static Desenfoca(w, h, r) {
+        a := this.sdc, c := this.tdc, s := 1
+        while (s <= r && s < w && s < h) {
+            for q in [[0, 0, s, 0], [s, 0, 0, 0], [0, 0, 0, s], [0, s, 0, 0]] {      ; derecha, izquierda, abajo, arriba
+                hz := A_Index <= 2
+                DllCall("BitBlt", "ptr", c, "int", 0, "int", 0, "int", w, "int", h, "ptr", a, "int", 0, "int", 0, "uint", 0xCC0020)
+                DllCall("gdi32\GdiAlphaBlend", "ptr", a, "int", q[1], "int", q[2], "int", w - (hz ? s : 0), "int", h - (hz ? 0 : s)
+                    , "ptr", c, "int", q[3], "int", q[4], "int", w - (hz ? s : 0), "int", h - (hz ? 0 : s), "uint", 0x800000)
+            }
+            s *= 2
+        }
+        DllCall("GdiFlush")
+    }
+    ; saturación y tinte en una sola matriz de color: sale = k · (saturado) + (1 − k) · tono
+    static Matriz() {
+        s := Tema.saturacion / 100 * 2, d := Tema.P.oscuro
+        k := 1 - Tema.tinte / 100 * (d ? 0.85 : 0.9)
+        tn := d ? (Tema.tono = "Grafito" ? 0x202226 : 0x1C1C1C) : 0xF3F3F3
+        T := [(tn >> 16 & 255) / 255, (tn >> 8 & 255) / 255, (tn & 255) / 255], L := [0.2126, 0.7152, 0.0722]
+        m := Buffer(100, 0)
+        loop 3 {
+            i := A_Index
+            loop 3
+                NumPut("float", k * ((1 - s) * L[i] + (A_Index = i ? s : 0)), m, ((i - 1) * 5 + A_Index - 1) * 4)
+        }
+        loop 3
+            NumPut("float", (1 - k) * T[A_Index], m, (20 + A_Index - 1) * 4)
+        NumPut("float", 1, m, 23 * 4)                       ; opaco siempre
+        DllCall("gdiplus\GdipCreateImageAttributes", "ptr*", &a := 0)
+        DllCall("gdiplus\GdipSetImageAttributesWrapMode", "ptr", a, "int", 3, "uint", 0, "int", 0)
+        DllCall("gdiplus\GdipSetImageAttributesColorMatrix", "ptr", a, "int", 0, "int", 1, "ptr", m, "ptr", 0, "int", 0)
+        return a
+    }
+
 }
 
 ; ══════════════════════════ CAMPOS CHICOS ═════════════════════════════
@@ -513,7 +817,7 @@ class Ed {
     PosDe(x) {                                              ; índice del texto bajo el mouse
         x -= this.ox, prev := 0
         loop StrLen(this.t) {
-            w := Gfx.Mide(SubStr(this.t, 1, A_Index), this.tam, this.f)
+            w := Gfx.MideC(SubStr(this.t, 1, A_Index), this.tam, this.f)
             if (x < (prev + w) / 2)
                 return A_Index - 1
             prev := w
@@ -523,7 +827,7 @@ class Ed {
     Dibuja(x, y, w, h, tam, f, col, der, foco) {
         P := Tema.P
         this.tam := tam, this.f := f
-        tot := Gfx.Mide(this.t, tam, f), xc := Gfx.Mide(this.Izq, tam, f)
+        tot := Gfx.MideC(this.t, tam, f), xc := Gfx.MideC(this.Izq, tam, f)
         if (tot <= w - 2)
             ox := der ? x + w - tot - 2 : x
         else {
@@ -533,10 +837,10 @@ class Ed {
         this.ox := ox
         App.Clip(x - 1, y, w + 2, h)
         if (foco && this.a != this.c) {
-            xa := Gfx.Mide(SubStr(this.t, 1, this.a), tam, f)
+            xa := Gfx.MideC(SubStr(this.t, 1, this.a), tam, f)
             Gfx.Caja(ox + Min(xa, xc), y + h / 2 - tam * 0.7, Abs(xa - xc), tam * 1.4, 3, P.acSel)
         }
-        Gfx.Texto(this.t, ox, y, tot + 20, h, tam, col, 0, f)
+        Gfx.TextoC(this.t, ox, y, tot + 20, h, tam, col, 0, f)
         if (foco && App.parpadeo && this.a = this.c)
             Gfx.Linea(ox + xc + 0.5, y + h / 2 - tam * 0.62, ox + xc + 0.5, y + h / 2 + tam * 0.62, P.acento, 1.5)
         App.ClipFin()
@@ -2906,6 +3210,9 @@ class Rueda {
             Sleep(-1)                                       ; atiende la rueda, el mouse y el dibujo
         }
         this.meta.Clear(), this.anda := false, this.propio := true, App.Refresca(), this.propio := false
+        if !this.fLibera
+            this.fLibera := ObjBindMethod(this, "Libera")
+        SetTimer(this.fLibera, -5000)                       ; cinco segundos sin deslizar: se tira la tira
     }
     static Paso(dt) {                                       ; devuelve si ya quedó en pantalla
         Critical
@@ -2933,14 +3240,21 @@ class Rueda {
         if this.propio
             return
         if (this.tira && App.vista != "ajus")
-            this.Suelta()
+            this.Suelta(), SetTimer(ObjBindMethod(Gfx, "Recorta"), -1000)
         if this.tira
             this.tira.ok := false
-        if (App.vista = "ajus") {
+        if (App.vista = "ajus" && this.tira) {              ; solo si se está usando: entrar a Ajustes no la arma
             if !this.fPre
                 this.fPre := ObjBindMethod(this, "Antes")
             SetTimer(this.fPre, -150)
         }
+    }
+    ; la tira ocupa varios MB: si no se desliza por un rato, se tira y se devuelve la memoria
+    static fLibera := 0
+    static Libera() {
+        if (this.anda || App.arrastre || !this.tira)
+            return
+        this.Suelta(), Gfx.Recorta()
     }
     static Antes() {                                        ; la prepara apenas hay un momento libre
         if (App.vista != "ajus" || App.arrastre)
@@ -3011,6 +3325,9 @@ class Rueda {
         dc := DllCall("GetDC", "ptr", App.hwnd, "ptr"), de := Tema.falso ? Papel.Junta(x, y, w, h) : Gfx.hdc
         DllCall("BitBlt", "ptr", dc, "int", x, "int", y, "int", w, "int", h, "ptr", de, "int", x, "int", y, "uint", 0xCC0020)
         DllCall("ReleaseDC", "ptr", App.hwnd, "ptr", dc)
+        if !this.fLibera                                    ; también al arrastrar la barra: si después no se usa, se tira
+            this.fLibera := ObjBindMethod(this, "Libera")
+        SetTimer(this.fLibera, -5000)
         return true
     }
     static Botones(L, s) {                                  ; los botones se corren junto con el dibujo
@@ -3032,10 +3349,486 @@ class Rueda {
         App.hits := q
     }
 }
+; ══════════════════════════ IDIOMA DE LA INTERFAZ ════════════════════════
+; Los textos se escriben en español en todo el programa y se traducen al dibujarlos.
+; Lo que escribe la persona (documentos, nombres de archivo, búsquedas) nunca pasa por acá.
+class Lengua {
+    static lang := "es", en := Map(), pat := [], falta := 0
+    static nombres := ["Español", "English"], codigos := ["es", "en"]
+    static Sistema() {                                      ; español si Windows está en español; si no, inglés
+        id := 0
+        try id := DllCall("GetUserDefaultUILanguage", "ushort")
+        return (id & 0x3FF) = 0x0A ? "es" : "en"
+    }
+    static Pon(c) {
+        this.lang := c = "en" ? "en" : "es", this.ya.Clear()
+        if (this.lang = "en" && !this.en.Count)            ; la lista se carga recién cuando hace falta
+            LenguaEn.Carga()
+    }
+    static ya := Map()                                      ; lo que ya se tradujo con un patrón, o que no tiene traducción
+    static Tr(s) {
+        if (this.lang = "es" || !(s is String) || s = "")
+            return s
+        if this.en.Has(s)
+            return this.en[s]
+        if this.ya.Has(s)
+            return this.ya[s]
+        r := s
+        if RegExMatch(s, "[A-Za-zÁÉÍÓÚáéíóúñÑ]")             ; los números solos no se traducen
+            for p in this.pat                               ; textos armados con datos: «Lín 3, Col 5», «¿Reemplazar «nota.txt»?»
+                if RegExMatch(s, p[1], &m) {
+                    r := p[2] is String ? RegExReplace(s, p[1], p[2]) : p[2](m)
+                    break
+                }
+        if (r == s && this.falta && RegExMatch(s, "[a-zA-ZáéíóúñÁÉÍÓÚÑ]{3}"))   ; solo para las pruebas: anota lo que falta traducir
+            this.falta[s] := 1
+        if (this.ya.Count > 3000)
+            this.ya.Clear()
+        return this.ya[s] := r
+    }
+    static Lineas(s) {                                      ; un texto de varios renglones: cada uno por separado
+        if (this.lang = "es" || !InStr(s, "`n"))
+            return this.Tr(s)
+        r := ""
+        loop parse s, "`n"
+            r .= (A_Index = 1 ? "" : "`n") this.Tr(A_LoopField)
+        return r
+    }
+}
+Tr(s) => Lengua.Tr(s)
+
+; ══════════════════════════ TRADUCCIONES AL INGLÉS ════════════════════════
+; Se genera con act/hace_en.py a partir de act/en_comun.py y en.py: no editar a mano.
+class LenguaEn {
+    static Carga() {
+        m := Lengua.en, p := Lengua.pat
+        m["Sistema"] := "System"
+        m["Oscuro"] := "Dark"
+        m["Claro"] := "Light"
+        m["Acrílico"] := "Acrylic"
+        m["Sólido"] := "Solid"
+        m["Predeterminado"] := "Default"
+        m["Grafito"] := "Graphite"
+        m["Más transparente"] := "More transparent"
+        m["Más opaco"] := "More opaque"
+        m["Nítido"] := "Sharp"
+        m["Suave"] := "Smooth"
+        m["Automático"] := "Automatic"
+        m["Fondo de pantalla"] := "Wallpaper"
+        m["Celeste"] := "Sky blue"
+        m["Menta"] := "Mint"
+        m["Violeta"] := "Violet"
+        m["Rosa"] := "Pink"
+        m["Naranja"] := "Orange"
+        m["Rojo"] := "Red"
+        m["Amarillo"] := "Yellow"
+        m["Sistema (el de Windows)"] := "System (the Windows one)"
+        m["Ajustes"] := "Settings"
+        m["Actualizaciones"] := "Updates"
+        m["Apariencia"] := "Appearance"
+        m["Idioma"] := "Language"
+        m["Idioma de los menús y botones"] := "Language of menus and buttons"
+        m["Buscar actualizaciones automáticamente"] := "Check for updates automatically"
+        m["Material de la ventana"] := "Window material"
+        m["Tono liso, sin transparencia"] := "Plain color, no transparency"
+        m["Tono liso: tu Windows no está mostrando la transparencia"] := "Plain color: your Windows is not showing transparency"
+        m["Dibujado por el programa con tu fondo de pantalla"] := "Drawn by the app using your wallpaper"
+        m["Dibujado por Windows"] := "Drawn by Windows"
+        m["Color de fondo"] := "Background color"
+        m["El de cada material, o el gris azulado del tema graphite de rustyfiles"] := "Each material's own, or the bluish gray of rustyfiles' graphite theme"
+        m["Se nota en el tema oscuro y con el fondo liso"] := "Noticeable in the dark theme with a plain background"
+        m["Transparencia"] := "Transparency"
+        m["Con este material no cambia nada: el fondo es liso"] := "With this material it changes nothing: the background is plain"
+        m["Cuánto se ve lo que hay detrás"] := "How much of what is behind shows through"
+        m["Tema"] := "Theme"
+        m["Oscuro, claro o el que use Windows"] := "Dark, light or whatever Windows uses"
+        m["Color de acento"] := "Accent color"
+        m["Tamaño de la interfaz"] := "Interface size"
+        m["Agranda o achica menús y botones"] := "Makes menus and buttons bigger or smaller"
+        m["Letra de los menús"] := "Menu font"
+        m["Nítido usa el ClearType de Windows cuando el fondo es liso"] := "Sharp uses Windows ClearType when the background is plain"
+        m["Animaciones"] := "Animations"
+        m["Al minimizar, maximizar y pasar el mouse"] := "When minimizing, maximizing and hovering"
+        m["Hecho por EsqueletonBX con AutoHotkey 2.0.35. No necesitás instalar AutoHotkey para usarlo."] := "Made by EsqueletonBX with AutoHotkey 2.0.35. You don't need to install AutoHotkey to use it."
+        m["Abrir Configuración"] := "Open Settings"
+        m["No se pudo abrir Configuración"] := "Couldn't open Settings"
+        m["Te lleva a Configuración. Windows pide que lo elijas vos"] := "Takes you to Windows Settings. Windows asks you to choose it yourself"
+        m["Siempre visible"] := "Always on top"
+        m["Siempre visible: activado"] := "Always on top: on"
+        m["Siempre visible: desactivado"] := "Always on top: off"
+        m["Aceptar"] := "OK"
+        m["Cancelar"] := "Cancel"
+        m["Cerrar"] := "Close"
+        m["Guardar"] := "Save"
+        m["Minimizar"] := "Minimize"
+        m["Maximizar"] := "Maximize"
+        m["Restaurar"] := "Restore"
+        m["Primero respondé la pregunta que está abierta"] := "First answer the open question"
+        m["Cada vez que lo abro"] := "Every time I open it"
+        m["Cada hora"] := "Every hour"
+        m["Una vez por día"] := "Once a day"
+        m["Una vez por semana"] := "Once a week"
+        m["Nunca"] := "Never"
+        m["Está apagado: podés buscarlas con el botón de arriba"] := "It's off: you can check with the button above"
+        m["Sin enviar datos tuyos. Solo avisa: vos elegís cuándo instalar"] := "Sends none of your data. It only lets you know: you choose when to install"
+        m["No se pudo conectar. Revisá internet"] := "Couldn't connect. Check your internet"
+        m["GitHub no trajo los datos esperados"] := "GitHub didn't return the expected data"
+        m["Tardó demasiado. Probá de nuevo más tarde"] := "It took too long. Try again later"
+        m["Todavía no hay versiones publicadas"] := "No versions published yet"
+        m["No se pudo descargar. Revisá internet"] := "Couldn't download. Check your internet"
+        m["La descarga llegó incompleta. Probá de nuevo más tarde"] := "The download was incomplete. Try again later"
+        m["Windows no dejó abrir el instalador"] := "Windows didn't allow opening the installer"
+        m["Tenés la última versión"] := "You have the latest version"
+        m["Tarda unos segundos y se vuelve a abrir sola"] := "It takes a few seconds and reopens by itself"
+        m["Cuando termine, se cierra y se vuelve a abrir ya actualizado"] := "When it's done, it closes and reopens already updated"
+        m["Todavía no se buscaron actualizaciones"] := "Updates haven't been checked yet"
+        m["Descargando…"] := "Downloading…"
+        m["Actualizar"] := "Update"
+        m["Buscando…"] := "Checking…"
+        m["Actualizar ahora"] := "Update now"
+        m["Buscar actualizaciones"] := "Check for updates"
+        m["Vidrio en vivo: se ve lo que hay detrás de la ventana"] := "Live glass: shows what is behind the window"
+        m["Ver lo que hay detrás"] := "Show what is behind"
+        m["Tu Windows no lo permite: se ve el fondo de pantalla"] := "Your Windows doesn't allow it: the wallpaper is shown"
+        m["En vivo: íconos y ventanas de atrás"] := "Live: icons and windows behind"
+        m["Solo el fondo de pantalla. La ventana sale en las capturas"] := "Only the wallpaper. The window appears in screenshots"
+        m["Escarcha"] := "Frost"
+        m["Cuánto se desenfoca lo que hay detrás"] := "How much what is behind is blurred"
+        m["Tinte"] := "Tint"
+        m["Oscurece o aclara el vidrio para que se lea bien"] := "Darkens or lightens the glass so text is easy to read"
+        m["Refracción de bordes"] := "Edge refraction"
+        m["Los bordes curvan lo de atrás, como un vidrio grueso"] := "The edges bend what is behind, like thick glass"
+        m["Saturación de color"] := "Color saturation"
+        m["Colores más apagados o más vivos"] := "Duller or more vivid colors"
+        m["Capa de superficie"] := "Surface layer"
+        m["Un velo claro y parejo por encima del vidrio"] := "An even, light veil over the glass"
+        m["Sin refracción si está maximizada"] := "No refraction when maximized"
+        m["Desactiva la refracción de bordes en las ventanas maximizadas"] := "Turns off edge refraction on maximized windows"
+        m["Congelar el vidrio cuando no esté al frente"] := "Freeze the glass when not in front"
+        m["Se actualiza solo mientras la ventana está adelante. Gasta menos"] := "Updates only while the window is in front. Uses less power"
+        m["Configuración de HyperGlass"] := "HyperGlass settings"
+        m["Los cambios se ven al instante"] := "Changes show instantly"
+        m["Restablecer valores"] := "Reset to defaults"
+        m["Cuánto se desenfoca. En 0 es transparente"] := "How much it blurs. At 0 it is clear"
+        m["Cuánto tono del tema va encima del vidrio"] := "How much theme tone goes over the glass"
+        m["Cuánto desvían los bordes lo de atrás"] := "How much the edges bend what is behind"
+        m["Qué tan intensos se ven los colores"] := "How intense the colors look"
+        m["Cuánto cubren el vidrio los fondos. Muy baja, cuesta leer"] := "How much the surfaces cover the glass. Too low is hard to read"
+        m["Guarda la última imagen y gasta menos"] := "Keeps the last image and uses less power"
+        m["Actualizar el vidrio al arrastrar"] := "Update the glass while dragging"
+        m["Copia lo de atrás en cada movimiento. Puede quedar atrasado"] := "Copies what is behind on every move. It may lag behind"
+        m["Mientras arrastrás, el fondo queda quieto y se actualiza al soltar"] := "While dragging, the background stays still and updates on release"
+        m["Motor del vidrio"] := "Glass engine"
+        m["Propio"] := "Own"
+        m["Windows: fluido al arrastrar, con menos ajustes"] := "Windows: smooth when dragging, fewer settings"
+        m["Windows no muestra transparencias: se usa el propio"] := "Windows isn't showing transparency: the app's own glass is used"
+        m["Propio: todos los ajustes, quieto al arrastrar"] := "Own: all settings, still while dragging"
+        m["Los efectos de transparencia de Windows están apagados: se usa el propio"] := "Windows transparency effects are off: the app's own glass is used"
+        m["El origen del efecto no está en Automático: se usa el propio"] := "The effect source isn't Automatic: the app's own glass is used"
+        m["Gris acrílico liso, igual que en rustyfiles"] := "Plain acrylic gray, same as rustyfiles"
+        m["Sin título"] := "Untitled"
+        m["Nota"] := "Note"
+        m["UTF-8 con BOM"] := "UTF-8 with BOM"
+        m["Mac clásico (CR)"] := "Classic Mac (CR)"
+        m["Texto"] := "Text"
+        m["El archivo pesa más de 100 MB. Es demasiado grande para abrirlo acá."] := "The file is over 100 MB. It is too big to open here."
+        m["No se pudo escribir el archivo completo. ¿Queda espacio en el disco?"] := "Couldn't write the whole file. Is there space left on the disk?"
+        m["Seleccioná texto de una sola línea"] := "Select text on a single line"
+        m["Insertar un enlace"] := "Insert a link"
+        m["Pegá la dirección:"] := "Paste the address:"
+        m["Insertar"] := "Insert"
+        m["Poné el cursor adentro de una tabla"] := "Put the cursor inside a table"
+        m["La primera fila es el encabezado: no se puede quitar"] := "The first row is the header: it can't be removed"
+        m["Adentro de un bloque de código no hay formato"] := "There's no formatting inside a code block"
+        m["Los títulos ya van en negrita"] := "Headings are already bold"
+        m["Cambiar el enlace"] := "Change the link"
+        m["Cambiar"] := "Change"
+        m["El cursor ya está adentro de una tabla"] := "The cursor is already inside a table"
+        m["Adentro de un bloque de código no se puede"] := "That can't be done inside a code block"
+        m["La tabla llegó al máximo de filas"] := "The table reached the maximum number of rows"
+        m["La tabla llegó al máximo de 20 columnas"] := "The table reached the maximum of 20 columns"
+        m["Esa herramienta no se puede usar adentro de una tabla"] := "That tool can't be used inside a table"
+        m["Eso no se puede poner adentro de una tabla"] := "That can't go inside a table"
+        m["El texto es demasiado largo para darle formato"] := "The text is too long to format"
+        m["Formato Markdown activado"] := "Markdown formatting on"
+        m["Texto sin formato: se ven los símbolos"] := "Plain text: symbols are visible"
+        m["Se ven los símbolos de Markdown"] := "Markdown symbols are visible"
+        m["Vista con formato"] := "Formatted view"
+        m["Títulos"] := "Headings"
+        m["Listas y citas"] := "Lists and quotes"
+        m["Negrita (Ctrl+B)"] := "Bold (Ctrl+B)"
+        m["Cursiva (Ctrl+I)"] := "Italic (Ctrl+I)"
+        m["Tachado"] := "Strikethrough"
+        m["Código"] := "Code"
+        m["Enlace (Ctrl+K)"] := "Link (Ctrl+K)"
+        m["Tablas"] := "Tables"
+        m["Borrar formato"] := "Clear formatting"
+        m["Formato"] := "Format"
+        m["Buscar (Ctrl+F)"] := "Find (Ctrl+F)"
+        m["Ajuste de línea"] := "Word wrap"
+        m["Ajustes (Ctrl+,)"] := "Settings (Ctrl+,)"
+        m["Nueva pestaña (Ctrl+N)"] := "New tab (Ctrl+N)"
+        m["Cambiar entre Markdown y texto sin formato"] := "Switch between Markdown and plain text"
+        m["Título"] := "Title"
+        m["Subtítulo"] := "Subtitle"
+        m["Encabezado"] := "Heading"
+        m["Subencabezado"] := "Subheading"
+        m["Sección"] := "Section"
+        m["Subsección"] := "Subsection"
+        m["Cuerpo"] := "Body"
+        m["Lista con viñetas"] := "Bulleted list"
+        m["Lista numerada"] := "Numbered list"
+        m["Lista de tareas"] := "Task list"
+        m["Aumentar sangría"] := "Increase indent"
+        m["Reducir sangría"] := "Decrease indent"
+        m["Cita"] := "Quote"
+        m["Línea separadora"] := "Divider line"
+        m["Insertar tabla…"] := "Insert table…"
+        m["Modificar tabla"] := "Edit table"
+        m["Insertar fila arriba"] := "Insert row above"
+        m["Insertar fila abajo"] := "Insert row below"
+        m["Tab al final"] := "Tab at the end"
+        m["Insertar columna a la izquierda"] := "Insert column to the left"
+        m["Insertar columna a la derecha"] := "Insert column to the right"
+        m["Eliminar fila"] := "Delete row"
+        m["Eliminar columna"] := "Delete column"
+        m["Eliminar tabla"] := "Delete table"
+        m["Escribí números de 1 en adelante"] := "Type numbers from 1 up"
+        m["Insertar tabla"] := "Insert table"
+        m["Número de columnas"] := "Number of columns"
+        m["Cantidad de filas"] := "Number of rows"
+        m["Negrita"] := "Bold"
+        m["Cursiva"] := "Italic"
+        m["Enlace…"] := "Link…"
+        m["Borrar la lista"] := "Clear the list"
+        m["Archivos de texto (*.txt`; *.log`; *.md`; *.ini`; *.csv`; *.ahk`; *.json`; *.xml`; *.html`; *.css`; *.js`; *.bat)"] := "Text files (*.txt`; *.log`; *.md`; *.ini`; *.csv`; *.ahk`; *.json`; *.xml`; *.html`; *.css`; *.js`; *.bat)"
+        m["No se pudo abrir otra ventana"] := "Couldn't open another window"
+        m["No hay pestañas cerradas para reabrir"] := "There are no closed tabs to reopen"
+        m["Quedaron abiertas las que tienen cambios sin guardar"] := "The ones with unsaved changes stayed open"
+        m["¿Guardar los cambios?"] := "Save changes?"
+        m["No guardar"] := "Don't save"
+        m["Eso es una carpeta, no un archivo"] := "That's a folder, not a file"
+        m["No se pudo abrir el archivo"] := "Couldn't open the file"
+        m["El archivo no existe."] := "The file doesn't exist."
+        m["No parece un archivo de texto: se abrió protegido"] := "It doesn't look like a text file: it was opened protected"
+        m["Abrir"] := "Open"
+        m["Guardar como"] := "Save as"
+        m["No se pudo abrir «Guardar como»"] := "Couldn't open «Save as»"
+        m["Windows no mostró el cuadro para elegir dónde guardar. Tu texto sigue acá: probá de nuevo con Ctrl+Mayús+S."] := "Windows didn't show the box to choose where to save. Your text is still here: try again with Ctrl+Shift+S."
+        m["El archivo ya existe"] := "The file already exists"
+        m["Reemplazar"] := "Replace"
+        m["Ese archivo ya está abierto"] := "That file is already open"
+        m["Está abierto en otra pestaña. Cerrala o elegí otro nombre."] := "It's open in another tab. Close it or choose another name."
+        m["Hay caracteres que se perderían"] := "Some characters would be lost"
+        m["El texto tiene caracteres que no existen en ANSI (por ejemplo, emojis). En UTF-8 se conservan todos."] := "The text has characters that don't exist in ANSI (for example, emojis). UTF-8 keeps them all."
+        m["Usar UTF-8"] := "Use UTF-8"
+        m["Guardar igual"] := "Save anyway"
+        m["No se pudo guardar"] := "Couldn't save"
+        m["Guardar como…"] := "Save as…"
+        m["Guardado"] := "Saved"
+        m["Todavía no hay versiones anteriores de este archivo"] := "There are no earlier versions of this file yet"
+        m["No se pudo abrir la versión"] := "Couldn't open the version"
+        m["Versión anterior: guardala con otro nombre o copiá lo que necesites"] := "Earlier version: save it with another name or copy what you need"
+        m["Exportar como HTML"] := "Export as HTML"
+        m["Página web (*.html)"] := "Web page (*.html)"
+        m["No se pudo exportar"] := "Couldn't export"
+        m["Exportado como página web"] := "Exported as a web page"
+        m["Todo guardado"] := "All saved"
+        m["No se pudo volver a abrir"] := "Couldn't reopen"
+        m["El archivo cambió"] := "The file changed"
+        m["Quedarme con los míos"] := "Keep mine"
+        m["Cargar del disco"] := "Load from disk"
+        m["Otro programa cambió el archivo: se volvió a cargar"] := "Another program changed the file: it was reloaded"
+        m["No se pudo volver a cargar"] := "Couldn't reload"
+        m["No había nada para cambiar"] := "There was nothing to change"
+        m["La expresión regular tiene un error"] := "The regular expression has an error"
+        m["Escribí qué buscar"] := "Type what to find"
+        m["Se siguió desde el principio"] := "Continued from the beginning"
+        m["Se siguió desde el final"] := "Continued from the end"
+        m["Error en la expresión"] := "Error in the expression"
+        m["Sin resultados"] := "No results"
+        m["más de 5000"] := "more than 5000"
+        m["No hay nada para reemplazar"] := "There is nothing to replace"
+        m["Se hizo 1 reemplazo"] := "Made 1 replacement"
+        m["Escribí un número de línea"] := "Type a line number"
+        m["Ir a la línea"] := "Go to line"
+        m["Ir"] := "Go"
+        m["Distinguir mayúsculas"] := "Match case"
+        m["Palabra completa"] := "Whole word"
+        m["Expresión regular"] := "Regular expression"
+        m["Reemplazar por"] := "Replace with"
+        m["Reemplazar todo"] := "Replace all"
+        m["Estadísticas de la selección"] := "Selection statistics"
+        m["Estadísticas"] := "Statistics"
+        m["menos de 1 minuto"] := "less than 1 minute"
+        m["Lectura detenida"] := "Reading stopped"
+        m["No hay texto para leer"] := "There is no text to read"
+        m["Windows no tiene una voz instalada"] := "Windows doesn't have a voice installed"
+        m["Leyendo. Elegilo de nuevo para detener"] := "Reading. Choose it again to stop"
+        m["F11 o Esc para volver"] := "F11 or Esc to go back"
+        m["No se pudo imprimir"] := "Couldn't print"
+        m["No hay ninguna impresora instalada."] := "There is no printer installed."
+        m["Enviado a la impresora"] := "Sent to the printer"
+        m["Página configurada"] := "Page set up"
+        m["No se pudo configurar la página"] := "Couldn't set up the page"
+        m["Archivo"] := "File"
+        m["Edición"] := "Edit"
+        m["Ver"] := "View"
+        m["Herramientas"] := "Tools"
+        m["Nueva pestaña"] := "New tab"
+        m["Nueva pestaña de Markdown"] := "New Markdown tab"
+        m["Nueva ventana"] := "New window"
+        m["Reabrir la última cerrada"] := "Reopen last closed"
+        m["Abrir…"] := "Open…"
+        m["Recientes"] := "Recent"
+        m["Guardar todo"] := "Save all"
+        m["Versiones anteriores"] := "Earlier versions"
+        m["Exportar como HTML…"] := "Export as HTML…"
+        m["Configurar página…"] := "Page setup…"
+        m["Imprimir…"] := "Print…"
+        m["Cerrar pestaña"] := "Close tab"
+        m["Cerrar ventana"] := "Close window"
+        m["Salir"] := "Exit"
+        m["Deshacer"] := "Undo"
+        m["Rehacer"] := "Redo"
+        m["Cortar"] := "Cut"
+        m["Copiar"] := "Copy"
+        m["Pegar"] := "Paste"
+        m["Seleccionar todo"] := "Select all"
+        m["Buscar"] := "Find"
+        m["Buscar siguiente"] := "Find next"
+        m["Buscar anterior"] := "Find previous"
+        m["Ir a la línea…"] := "Go to line…"
+        m["Fecha y hora"] := "Date and time"
+        m["Sin sugerencias"] := "No suggestions"
+        m["Omitir por ahora"] := "Ignore for now"
+        m["Mayúsculas"] := "Uppercase"
+        m["Minúsculas"] := "Lowercase"
+        m["Números de línea"] := "Line numbers"
+        m["Barra de estado"] := "Status bar"
+        m["Modo concentración"] := "Focus mode"
+        m["Formato Markdown"] := "Markdown formatting"
+        m["Mostrar los símbolos de Markdown"] := "Show Markdown symbols"
+        m["Acercar"] := "Zoom in"
+        m["Alejar"] := "Zoom out"
+        m["Tamaño normal"] := "Default size"
+        m["MAYÚSCULAS"] := "UPPERCASE"
+        m["minúsculas"] := "lowercase"
+        m["Cada Palabra Con Mayúscula"] := "Capitalize Each Word"
+        m["Duplicar línea"] := "Duplicate line"
+        m["Borrar línea"] := "Delete line"
+        m["Subir línea"] := "Move line up"
+        m["Bajar línea"] := "Move line down"
+        m["Ordenar líneas de la A a la Z"] := "Sort lines A to Z"
+        m["Ordenar líneas de la Z a la A"] := "Sort lines Z to A"
+        m["Quitar líneas repetidas"] := "Remove duplicate lines"
+        m["Quitar líneas vacías"] := "Remove empty lines"
+        m["Quitar espacios al final"] := "Trim trailing spaces"
+        m["Corrector ortográfico"] := "Spell checker"
+        m["Dejar de leer"] := "Stop reading"
+        m["Leer en voz alta"] := "Read aloud"
+        m["Estadísticas…"] := "Statistics…"
+        m["Windows no tiene un diccionario instalado para tu idioma"] := "Windows doesn't have a dictionary installed for your language"
+        m["Cerrar las demás"] := "Close the others"
+        m["Copiar la ruta"] := "Copy path"
+        m["Ruta copiada"] := "Path copied"
+        m["Abrir la carpeta"] := "Open folder"
+        m["Guardar con"] := "Save with"
+        m["Volver a leer como"] := "Reopen as"
+        m["Letra"] := "Font"
+        m["Con la que se ve y se imprime el texto"] := "The one used to show and print the text"
+        m["Tamaño"] := "Size"
+        m["También podés acercar con Ctrl y la rueda del mouse"] := "You can also zoom with Ctrl and the mouse wheel"
+        m["Las líneas largas siguen en el renglón de abajo"] := "Long lines continue on the next row"
+        m["Al costado izquierdo"] := "On the left side"
+        m["Línea, columna, palabras, codificación y avisos"] := "Line, column, words, encoding and notices"
+        m["Ancho de la tabulación"] := "Tab width"
+        m["Cuánto avanza la tecla Tab"] := "How far the Tab key moves"
+        m["2 espacios"] := "2 spaces"
+        m["4 espacios"] := "4 spaces"
+        m["8 espacios"] := "8 spaces"
+        m["Tab escribe espacios"] := "Tab types spaces"
+        m["En lugar de un carácter de tabulación"] := "Instead of a tab character"
+        m["Mantener la sangría"] := "Keep indentation"
+        m["Enter empieza a la misma altura que la línea anterior"] := "Enter starts at the same indent as the line above"
+        m["Escritura"] := "Writing"
+        m["Barra con títulos, negrita, listas y tablas. Se guarda como Markdown"] := "Bar with headings, bold, lists and tables. Saved as Markdown"
+        m["Subraya los errores. Clic derecho en la palabra para ver sugerencias"] := "Underlines mistakes. Right-click the word to see suggestions"
+        m["Idioma del corrector"] := "Spell checker language"
+        m["Los que tenés instalados en Windows"] := "The ones installed in Windows"
+        m["Autocorrección"] := "Autocorrect"
+        m["Al terminar una palabra, corrige solo los errores que Windows tiene claros"] := "When you finish a word, fixes only the mistakes Windows is sure about"
+        m["Archivos"] := "Files"
+        m["Guardado automático"] := "Autosave"
+        m["Guarda solo, cada pocos segundos, los archivos que ya tienen nombre"] := "Saves files that already have a name every few seconds"
+        m["Conserva las últimas 20 versiones de cada archivo que guardás"] := "Keeps the last 20 versions of each file you save"
+        m["Archivos recientes"] := "Recent files"
+        m["Muestra los últimos que abriste en el menú Archivo"] := "Shows the last ones you opened in the File menu"
+        m["Abrir archivos en"] := "Open files in"
+        m["Cuando los abrís desde el Explorador"] := "When you open them from File Explorer"
+        m["Una pestaña nueva"] := "A new tab"
+        m["Una ventana nueva"] := "A new window"
+        m["Impresión"] := "Printing"
+        m["Nombre del archivo arriba"] := "File name at the top"
+        m["En cada hoja impresa"] := "On every printed page"
+        m["Número de página abajo"] := "Page number at the bottom"
+        m["Los márgenes se cambian en Archivo → Configurar página"] := "Margins are changed in File → Page setup"
+        m["Al cerrar"] := "When closing"
+        m["Cerrar sin preguntar"] := "Close without asking"
+        m["No pregunta nada: al volver está todo como lo dejaste, incluso sin guardar"] := "Doesn't ask anything: when you come back everything is as you left it, even unsaved"
+        m["Desactivado: pregunta si querés guardar cada archivo con cambios"] := "Off: asks whether to save each file with changes"
+        p.Push(["^Sin título( \d+)?$", "Untitled$1"])
+        p.Push(["^Dirección para «(.*)»:$", "Address for “$1”:"])
+        p.Push(["^«(.*)» ya no está en el disco$", "“$1” is no longer on disk"])
+        p.Push(["^«(.*)» ya no está en el disco\. Guardalo para no perderlo$", "“$1” is no longer on disk. Save it so you don't lose it"])
+        p.Push(["^No se pudo volver a abrir «(.*)»$", "Couldn't reopen “$1”"])
+        p.Push(["^«(.*)» tiene cambios sin guardar\.$", "“$1” has unsaved changes."])
+        p.Push(["^Mezclaba saltos de línea: al guardar quedan todos como (.+)$", (m) => "It had mixed line endings: they will all be saved as " Tr(m[1])])
+        p.Push(["^¿Reemplazar «(.*)»\?$", "Replace “$1”?"])
+        p.Push(["^Otro programa modificó «(.*)» y vos también tenés cambios sin guardar acá\.$", "Another program changed “$1”, and you also have unsaved changes here."])
+        p.Push(["^No se encontró «(.*)»$", "“$1” was not found"])
+        p.Push(["^([\d.,]+) de ([\d.,]+) caracteres$", "$1 of $2 characters"])
+        p.Push(["^([\d.,]+) (carácter|caracteres)(   ·   ([\d.,]+) (palabra|palabras))?$", (m) => m[1] (m[2] = "carácter" ? " character" : " characters") (m[3] = "" ? "" : "   ·   " m[4] (m[5] = "palabra" ? " word" : " words"))])
+        p.Push(["^([\d.,]+) de más de 5000$", "$1 of more than 5000"])
+        p.Push(["^([\d.,]+) de ([\d.,]+)$", "$1 of $2"])
+        p.Push(["^1 resultado$", "1 result"])
+        p.Push(["^(.+) resultados$", (m) => Tr(m[1]) " results"])
+        p.Push(["^Se hicieron ([\d.,]+) reemplazos$", "Made $1 replacements"])
+        p.Push(["^Palabras: (.*)$", "Words: $1"])
+        p.Push(["^Caracteres: (.*)$", "Characters: $1"])
+        p.Push(["^Caracteres sin espacios: (.*)$", "Characters without spaces: $1"])
+        p.Push(["^Líneas: (.*)$", "Lines: $1"])
+        p.Push(["^Líneas con texto: (.*)$", "Lines with text: $1"])
+        p.Push(["^Tiempo de lectura: (.*)$", (m) => "Reading time: " Tr(m[1])])
+        p.Push(["^1 minuto$", "1 minute"])
+        p.Push(["^([\d.,]+) minutos$", "$1 minutes"])
+        p.Push(["^Windows no pudo abrir la impresora \(código (.+)\)\.$", "Windows couldn't open the printer (code $1)."])
+        p.Push(["^Windows devolvió el código (.+)\.$", "Windows returned code $1."])
+        p.Push(["^Página (\d+)$", "Page $1"])
+        p.Push(["^Agregar «(.*)» al diccionario$", "Add “$1” to the dictionary"])
+        p.Push(["^Lín ([\d.,]+), Col ([\d.,]+)$", "Ln $1, Col $2"])
+        p.Push(["^(\d+) puntos$", "$1 pt"])
+        p.Push(["^El de tu Windows: (.+)$", "The Windows one: $1"])
+        p.Push(["^Abrir los \.txt con (.+)$", "Open .txt files with $1"])
+        p.Push(["^(.*)Mayús(.*)$", (m) => (m[1] ~= "^(Ctrl\+|Alt\+)*$" ? m[1] "Shift" m[2] : m[0])])
+        p.Push(["^Acrílico de Windows (\d+) \(compilación (\d+)\)$", "Windows $1 acrylic (build $2)"])
+        p.Push(["^Esta versión de Windows \(compilación (\d+)\) no lo tiene: se usa el propio$", "This Windows version (build $1) doesn't have it: the app's own glass is used"])
+        p.Push(["^Listo: se actualizó a la versión (.+)$", "Done: updated to version $1"])
+        p.Push(["^GitHub no respondió bien \((.+)\)\. Probá más tarde$", "GitHub didn't respond properly ($1). Try again later"])
+        p.Push(["^Hay una versión nueva, la (.+)\. Tocá el botón de arriba para actualizar$", "Version $1 is out. Click the button at the top to update"])
+        p.Push(["^Versión (.+) disponible$", "Version $1 available"])
+        p.Push(["^Versión (.+)$", "Version $1"])
+        p.Push(["^Última búsqueda: (.+)$", "Last check: $1"])
+        p.Push(["^Actualizar a la (.+)$", "Update to $1"])
+        p.Push(["^Algo falló y quedó anotado: (.*)$", "Something went wrong and was logged: $1"])
+        p.Push(["^Los cambios se aplican al instante y quedan guardados\.  ·  Versión (.+)$", "Changes apply instantly and are saved.  ·  Version $1"])
+        p.Push(["^(\d+) %$", "$1 %"])
+    }
+}
 
 ; ══════════════════════════ APLICACIÓN ════════════════════════════════
 class App {
-    static nombre := "Bloc Moderno", version := "1.4.8", dir := A_AppData "\BlocModerno", interno := "BlocModerno·Principal"
+    static nombre := "Bloc Moderno", version := "1.6.0", dir := A_AppData "\BlocModerno", interno := "BlocModerno·Principal"
     static hojas := [], act := 0, vista := "edit", eds := Map(), foco := "", hits := [], hitsN := [], clips := [], sobre := "", presion := ""
     static anim := Map(), scr := Map(), lim := Map(), limV := Map(), pop := 0, dlg := 0, avisoT := "", parpadeo := true, fijada := false
     static activa := true, arrastre := 0, tPrev := 0, cursorI := false, hwnd := 0, maxi := false, mx := 0, my := 0, dt := 16
@@ -3113,11 +3906,33 @@ class App {
             this.Abre(r)
         if !this.hojas.Length
             this.Nueva()
-        DllCall("ShowWindow", "ptr", this.hwnd, "int", this.maxIni ? 3 : 5), DllCall("SetForegroundWindow", "ptr", this.hwnd)
-        this.VeHoja(this.act)
+        ; se muestra tapada, se dibuja entera y recién ahí se destapa: así Windows no llega a mostrar la ventana en blanco
+        this.Cubre(true), DllCall("ShowWindow", "ptr", this.hwnd, "int", this.maxIni ? 3 : 5), DllCall("SetForegroundWindow", "ptr", this.hwnd)
+        this.VeHoja(this.act), this.Refresca(), DllCall("RedrawWindow", "ptr", this.hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
+        try DllCall("dwmapi\DwmFlush")
+        SetTimer(ObjBindMethod(this, "Destapa"), -60)
         SetTimer(ObjBindMethod(this, "Late"), 530), SetTimer(ObjBindMethod(this, "Vigila"), 40), SetTimer(this.fSesion, 4000), Actualiza.Ini("BlocModerno", this.ranura = 1)
         if mal
             this.Aviso(mal)
+        if (this.idioma = "")                               ; la primera vez: que elija el idioma
+            SetTimer(() => this.EligeIdioma(), -400)
+    }
+    ; se destapa recién cuando el primer dibujo ya llegó a la pantalla: antes se llegaba a ver un instante blanco o vacío
+    static Destapa() {
+        try DllCall("dwmapi\DwmFlush")
+        this.Cubre(false)
+    }
+    static Cubre(si) {                                       ; DWMWA_CLOAK: Windows la oculta sin animación ni fondo blanco
+        try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", this.hwnd, "uint", 13, "int*", si ? 1 : 0, "uint", 4)
+    }
+    static EligeIdioma() {
+        a := [["Español", () => this.PonIdioma(1)], ["English", () => this.PonIdioma(2)]]
+        if (Lengua.Sistema() = "en")                        ; el de Windows va primero, resaltado
+            a := [a[2], a[1]]
+        this.Pregunta("Idioma · Language", "Elegí el idioma del programa. Lo podés cambiar en Ajustes.`nChoose the language for the app. You can change it in Settings.", a)
+    }
+    static PonIdioma(i) {
+        this.idioma := Lengua.codigos[i], Lengua.Pon(this.idioma), this.GuardaCfg(), this.Titular(), this.Acomoda(), this.Refresca()
     }
     static PuedeCerrar() {
         if this.dlg
@@ -3212,8 +4027,10 @@ class App {
     static Lee() {
         f := this.dir "\config.ini"
         L := (k, d) => IniRead(f, "general", k, d)
+        this.idioma := L("idioma", ""), Lengua.Pon(this.idioma = "" ? Lengua.Sistema() : this.idioma)   ; vacío: todavía no lo eligió
         Tema.material := L("material", "Acrílico"), Tema.modo := L("modo", "Sistema"), Tema.acento := L("acento", "Sistema"), Tema.intens := L("intensidad", "Normal"), Tema.tono := L("tono", "") = "Grafito" ? "Grafito" : "Predeterminado"
         Tema.material := Tema.materiales[this.Ind(Tema.materiales, Tema.material, 3)]
+        Tema.LeeVidrio(L)
         if (Tema.acento != "Sistema" && !Tema.colores.Has(Tema.acento))
             Tema.acento := "Sistema"
         Gfx.letra := L("letra", "Nítido"), this.fijada := L("siempre", 0) = 1, this.animV := L("animaciones", 1) = 1
@@ -3237,7 +4054,7 @@ class App {
             FileAppend("", f, "UTF-16")
         d := Map("material", Tema.material, "modo", Tema.modo, "acento", Tema.acento, "intensidad", Tema.intens, "tono", Tema.tono, "letra", Gfx.letra, "siempre", this.fijada, "animaciones", this.animV
             , "interfaz", this.escala, "fuente", this.fuente, "tamano", this.tamF, "tab", this.tabN, "tabespacios", this.tabEsp, "sangria", this.sangria, "ajuste", this.ajuste
-            , "numeros", this.numeros, "estado", this.verEst, "zoom", this.zoomT, "sinpreguntar", this.recordar, "maximizada", this.maxi)
+            , "numeros", this.numeros, "estado", this.verEst, "zoom", this.zoomT, "sinpreguntar", this.recordar, "maximizada", this.maxi, "idioma", this.idioma)
         if (!this.maxi && !WinGetMinMax(this.hwnd)) {
             WinGetPos(, , &w, &h, this.hwnd)
             d["ancho"] := w, d["alto"] := h
@@ -3245,6 +4062,7 @@ class App {
         for k in ["fmtOn", "orto", "autoC", "autoG", "versOn", "recOn", "abrirV", "impCab", "impPag", "simbolos"]
             d[k] := this.%k% ? 1 : 0
         d["idiomacorrector"] := this.idiomaO, m := this.margen, d["margenes"] := m[1] "," m[2] "," m[3] "," m[4]
+        Tema.GuardaVidrio(d)
         for k, v in d
             IniWrite(v, f, "general", k)
         loop 10
@@ -3347,6 +4165,7 @@ class App {
     static Sale(motivo, *) {
         if !this.listo
             return
+        this.Cubre(true)                                     ; desaparece en el acto, sin pasar por blanco
         ; si algo se traba mientras se guarda, a los 8 segundos Windows cierra el programa igual. Los borradores ya están en el disco
         DllCall("CreateTimerQueueTimer", "ptr*", &x := 0, "ptr", 0, "ptr", DllCall("GetProcAddress", "ptr", DllCall("GetModuleHandleW", "wstr", "kernel32", "ptr"), "astr", "TerminateProcess", "ptr"), "ptr", -1, "uint", 8000, "uint", 0, "uint", 8)
         try this.GuardaCfg()
@@ -3357,7 +4176,7 @@ class App {
     }
     ; Con todo ya guardado, termina el proceso en el acto. Dejar que Windows desarme el editor y el corrector uno por uno podía colgarlo
     static Muere() {
-        DllCall("ShowWindow", "ptr", this.hwnd, "int", 0)
+        this.Cubre(true), DllCall("ShowWindow", "ptr", this.hwnd, "int", 0)
         try DllCall("ole32\OleFlushClipboard")              ; lo copiado sigue disponible al cerrar
         DllCall("TerminateProcess", "ptr", -1, "uint", 0)
     }
@@ -3400,7 +4219,7 @@ class App {
     }
     static Titular() {
         if (t := this.Doc)
-            t.Titulo(), WinSetTitle((t.mod ? "● " : "") t.tit " - " this.nombre, this.hwnd)
+            t.Titulo(), WinSetTitle((t.mod ? "● " : "") (t.ruta = "" ? Tr(t.tit) : t.tit) " - " this.nombre, this.hwnd)
     }
     static Salta(d) => this.VeHoja(Mod(this.act - 1 + d + this.hojas.Length, this.hojas.Length) + 1)
     static CierraHoja(i, *) {
@@ -3533,7 +4352,7 @@ class App {
         if ((t := this.Doc) && t.ruta != "")
             SplitPath(t.ruta, , &d)
         this.pop := 0, this.Refresca()
-        this.AbreVarios(FileSelect("M3", d, "Abrir"))
+        this.AbreVarios(FileSelect("M3", d, Tr("Abrir")))
     }
     ; luego: qué hacer si se guardó bien
     static Guarda(t := 0, luego := 0, *) {
@@ -3544,10 +4363,10 @@ class App {
     }
     static GuardaComo(t := 0, luego := 0, *) {
         t := t is Hoja ? t : this.Doc, this.gui.Opt("+OwnDialogs")
-        ex := t.md ? ".md" : ".txt", nom := t.ruta != "" ? t.ruta : A_MyDocuments "\" Trim(RegExReplace(this.Propuesto(t), '[\\/:*?"<>|\x00-\x1F]', "")) ex
-        this.pop := 0, this.Refresca(), z := A_TickCount, r := FileSelect("S16", nom, "Guardar como")
+        ex := t.md ? ".md" : ".txt", nom := t.ruta != "" ? t.ruta : A_MyDocuments "\" Trim(RegExReplace(this.Propuesto(t, true), '[\\/:*?"<>|\x00-\x1F]', "")) ex
+        this.pop := 0, this.Refresca(), z := A_TickCount, r := FileSelect("S16", nom, Tr("Guardar como"))
         if (r = "" && A_TickCount - z < 250) {              ; nadie cancela tan rápido: el cuadro no llegó a abrirse
-            r := FileSelect("S16", A_MyDocuments "\Nota " FormatTime(, "yyyy-MM-dd HH.mm") ex, "Guardar como")
+            r := FileSelect("S16", A_MyDocuments "\" Tr("Nota") " " FormatTime(, "yyyy-MM-dd HH.mm") ex, Tr("Guardar como"))
             if (r = "" && A_TickCount - z < 500)
                 this.Mensaje("No se pudo abrir «Guardar como»", "Windows no mostró el cuadro para elegir dónde guardar. Tu texto sigue acá: probá de nuevo con Ctrl+Mayús+S.")
         }
@@ -3568,13 +4387,13 @@ class App {
             }
         return this.Graba(t, r, t.cod, luego)
     }
-    static Propuesto(t) {                                   ; nombre sugerido: la primera línea escrita
+    static Propuesto(t, tr := false) {                      ; nombre sugerido: la primera línea escrita
         if (InStr(t.nom, "Sin título") = 1)
-            return (t.Titulo(), RTrim(t.tit, " .…"))
+            return (t.Titulo(), r := RTrim(t.tit, " .…"), tr && r ~= "^Sin título( \d+)?$" ? Tr(r) : r)
         s := Trim(RegExReplace(Sano(t.Rango(0, Min(t.Largo(), 200))), "s)^\s*([^\r]*).*$", "$1"))
         if t.md
             s := Trim(t.Rico ? RegExReplace(Rico.Visto(s), Rico.rePre) : Md.Pelado(s))
-        return s = "" ? t.nom : RTrim(SubStr(s, 1, 40), " .")
+        return s = "" ? (tr ? Tr(t.nom) : t.nom) : RTrim(SubStr(s, 1, 40), " .")
     }
     static Graba(t, ruta, cod, luego := 0, igual := false) {
         try {
@@ -3656,7 +4475,7 @@ class App {
     }
     static ExportaHtml(*) {
         t := this.Doc, this.gui.Opt("+OwnDialogs"), SplitPath(t.ruta != "" ? t.ruta : this.Propuesto(t), , &d, , &n)
-        r := FileSelect("S16", (d = "" ? "" : d "\") RegExReplace(n, '[\\/:*?"<>|]') ".html", "Exportar como HTML", "Página web (*.html)")
+        r := FileSelect("S16", (d = "" ? "" : d "\") RegExReplace(n, '[\\/:*?"<>|]') ".html", Tr("Exportar como HTML"), Tr("Página web (*.html)"))
         if (r = "")
             return
         if !RegExMatch(r, "i)\.html?$")
@@ -4016,9 +4835,11 @@ class App {
         if t.md
             return Round(this.tamF * this.dpi / 72 * this.zoomT / 100 * 1.3)
         f := t.S(0xCE), n := t.S(0xBA)
-        if (f + 1 < n)
-            return Abs(t.Y(t.S(0xBB, f + 1)) - t.Y(t.S(0xBB, f)))
-        return Round(this.tamF * this.dpi / 72 * this.zoomT / 100 * 1.25)
+        base := Round(this.tamF * this.dpi / 72 * this.zoomT / 100 * 1.25)
+        ; con un Enter al final, Windows ubica el último renglón vacío a la misma altura que el de arriba: esa medida no sirve
+        if (f + 1 < n && (d := Abs(t.Y(t.S(0xBB, f + 1)) - t.Y(t.S(0xBB, f)))) > base * 0.6)
+            return d
+        return base
     }
     static Todas(t, tope := 100000) {
         L := [], i := 0, tx := this.TextoB(t)
@@ -4116,15 +4937,15 @@ class App {
             r := ""
             for p in StrSplit(A_LoopField, " ") {
                 n := r (r = "" ? "" : " ") p
-                if (Gfx.Mide(n, tam) <= w) {
+                if (Gfx.MideC(n, tam) <= w) {
                     r := n
                     continue
                 }
                 if (r != "")
                     L.Push(r)
-                while (Gfx.Mide(p, tam) > w) {              ; rutas largas sin espacios
+                while (Gfx.MideC(p, tam) > w) {              ; rutas largas sin espacios
                     k := StrLen(p)
-                    while (k > 1 && Gfx.Mide(SubStr(p, 1, k), tam) > w)
+                    while (k > 1 && Gfx.MideC(SubStr(p, 1, k), tam) > w)
                         k--
                     L.Push(SubStr(p, 1, k)), p := SubStr(p, k + 1)
                 }
@@ -4272,7 +5093,7 @@ class App {
         }
         while (i < n || !pag) {
             NumPut("int", mg[1] - ox, "int", mg[2] - oy, "int", an - mg[3] - ox, "int", al - mg[4] - oy, "int", 0, "int", 0, "int", an, "int", al, "int", i, "int", -1, fr, 16)
-            abre.Call(), pag++, this.impCab ? Pie(t.nom, mg[2] - 480, 0) : 0, this.impPag ? Pie("Página " pag, al - mg[4] + 180, 1) : 0
+            abre.Call(), pag++, this.impCab ? Pie(t.nom, mg[2] - 480, 0) : 0, this.impPag ? Pie(Tr("Página " pag), al - mg[4] + 180, 1) : 0
             j := S(0x439, 1, fr.Ptr), cierra.Call()
             if (j <= i)
                 break
@@ -4553,6 +5374,7 @@ class App {
         }
         return 0
     }
+    static sueltos := 0
     static MMueve(w, l, m, h) {
         if !this.Mia(h) {
             if (this.sobre != "" && !this.arrastre)
@@ -4561,6 +5383,15 @@ class App {
         }
         Critical
         p := this.XY(l), this.mx := p[1], this.my := p[2]
+        ; se soltó el botón y el aviso no llegó: lo corta, pero solo si dos movimientos seguidos lo ven suelto
+        ; (justo al apretar, Windows a veces todavía no lo cuenta como apretado)
+        this.sueltos := this.arrastre && !Gfx.BotonAbajo() ? this.sueltos + 1 : 0
+        if (this.sueltos >= 2) {
+            this.arrastre := 0, this.presion := "", this.sueltos := 0, DllCall("ReleaseCapture"), this.Refresca()
+            return 0
+        }
+        if this.sueltos                                     ; la primera vez solo espera: no mueve nada
+            return 0
         if this.arrastre {
             this.arrastre.Call(p[1], p[2])
             if (this.presion = "barrav")
@@ -4725,6 +5556,8 @@ class App {
             this.Titulada(true)
         DllCall("ShowWindow", "ptr", this.hwnd, "int", n)
         SetTimer(this.fSinTit, -400), this.Refresca()
+        if (n = 6)                                          ; minimizada: no hace falta tener todo en memoria
+            SetTimer(ObjBindMethod(Gfx, "Recorta"), -1500)
     }
     static FinTitulo() {
         if !DllCall("IsIconic", "ptr", this.hwnd)           ; minimizada lo conserva, para animar la vuelta
@@ -4752,7 +5585,23 @@ class App {
         if (!this.Mia(h) || !Tema.falso)
             return
         b := Buffer(8, 0), DllCall("ClientToScreen", "ptr", h, "ptr", b), k := this.previo, this.previo := ""
-        if (k == NumGet(b, 0, "int") "|" NumGet(b, 4, "int") && Papel.lista == Papel.Monitor(h) "|" Tema.material "|" Tema.P.oscuro) {
+        if (k == NumGet(b, 0, "int") "|" NumGet(b, 4, "int") && Papel.lista == Papel.Llave(h)) {      ; ya lo armó Adelanta antes de moverse
+            dc := DllCall("GetDCEx", "ptr", h, "ptr", 0, "uint", 0xA, "ptr")
+            DllCall("BitBlt", "ptr", dc, "int", 0, "int", 0, "int", Gfx.w, "int", Gfx.h, "ptr", Papel.jdc, "int", 0, "int", 0, "uint", 0xCC0020)
+            DllCall("ReleaseDC", "ptr", h, "ptr", dc), DllCall("GdiFlush")
+            return
+        }
+        if (Papel.Vivo() && Gfx.g && !this.pintando && this.sucio = "" && Papel.lista == Papel.Llave(h)) {
+            ; vidrio en vivo: mientras se arrastra, Windows no deja correr los temporizadores ni siempre redibuja,
+            ; así que en cada movimiento se copia lo de atrás y se dibuja acá mismo
+            Critical
+            Papel.Junta(0, 0, Gfx.w, Gfx.h, NumGet(b, 0, "int"), NumGet(b, 4, "int"))
+            dc := DllCall("GetDCEx", "ptr", h, "ptr", 0, "uint", 0xA, "ptr")
+            DllCall("BitBlt", "ptr", dc, "int", 0, "int", 0, "int", Gfx.w, "int", Gfx.h, "ptr", Papel.jdc, "int", 0, "int", 0, "uint", 0xCC0020)
+            DllCall("ReleaseDC", "ptr", h, "ptr", dc), DllCall("GdiFlush")
+            return
+        }
+        if (k == NumGet(b, 0, "int") "|" NumGet(b, 4, "int") && Papel.lista == Papel.Llave(h)) {
             dc := DllCall("GetDCEx", "ptr", h, "ptr", 0, "uint", 0xA, "ptr")
             DllCall("BitBlt", "ptr", dc, "int", 0, "int", 0, "int", Gfx.w, "int", Gfx.h, "ptr", Papel.jdc, "int", 0, "int", 0, "uint", 0xCC0020)
             DllCall("ReleaseDC", "ptr", h, "ptr", dc), DllCall("GdiFlush")
@@ -5308,7 +6157,7 @@ class App {
         Gfx.Caja(x, y, w, h, 8, Tema.P.tarjeta), Gfx.Borde(x, y, w, h, 8, Tema.P.borde)
     }
     static PintaDlg(W, H) {
-        P := Tema.P, q := this.dlg, an := Min(440, W - 40), L := q.txt = "" ? [] : this.Parte(q.txt, an - 48, 13.5)
+        P := Tema.P, q := this.dlg, an := Min(440, W - 40), L := q.txt = "" ? [] : this.Parte(Lengua.Lineas(q.txt), an - 48, 13.5)   ; se traduce entero y después se corta
         Gfx.Caja(0, 0, W, H, 0, P.oscuro ? 0x78000000 : 0x40000000), this.Hit("dlg.fondo", 0, 0, W, H)
         al := 128 + L.Length * 20, x := (W - an) / 2
         for c in q.campos
@@ -5317,7 +6166,7 @@ class App {
         this.Sombra(x, y, an, al)
         Gfx.Texto(q.tit, x + 24, y + 18, an - 48, 30, 18, P.texto, 0, "s"), yy := y + 58
         for t in L
-            Gfx.Texto(t, x + 24, yy, an - 44, 20, 13.5, P.texto2), yy += 20
+            Gfx.TextoC(t, x + 24, yy, an - 44, 20, 13.5, P.texto2), yy += 20
         for c in q.campos {
             if (c[2] != "")
                 Gfx.Texto(c[2], x + 24, yy - 4, an - 48, 22, 13.5, P.texto2), yy += 24
@@ -5675,11 +6524,24 @@ class App {
         if Gfx.Fuera(0, this.zy, this.zx, this.zh)
             return
         this.Clip(0, this.zy - 1, this.zx - 6, this.zh + 1)
-        i := t.S(0xCE), n := t.S(0xBA), al := this.AltoLinea(t) / k, act := t.Inicio(t.Sel[2]), num := 0, tam := Max(8, Min(20, this.tamF * 96 / 72 * this.zoomT / 100 * 0.86))
+        i := Max(0, t.S(0xCE) - 2), n := t.S(0xBA), al := this.AltoLinea(t) / k,     ; desde un poco antes: el editor a veces dice mal cuál es la primera línea a la vista
+        act := t.Inicio(t.Sel[2]), num := 0, tam := Max(8, Min(20, this.tamF * 96 / 72 * this.zoomT / 100 * 0.86))
+        yAnt := ""
         while (i < n) {
             c := t.S(0xBB, i), y := t.Y(c) / k
+            ; el último renglón vacío (después de un Enter al final) Windows lo ubica a la altura del de arriba:
+            ; cada renglón va al menos uno más abajo que el anterior
+            if (yAnt != "" && y < yAnt + al / 2)
+                y := yAnt + al
+            yAnt := y
             if (c < 0 || y > this.zh)
                 break
+            if (y <= -al) {                                 ; queda arriba, fuera de la vista
+                if (!c || t.Rango(c - 1, c) = "`r")
+                    num := num ? num + 1 : t.Saltos(c) + 1
+                i++
+                continue
+            }
             if (!c || t.Rango(c - 1, c) = "`r")
                 num := num ? num + 1 : t.Saltos(c) + 1, Gfx.Texto(String(num), 2, this.zy + y, this.zx - 18, al, tam, c = act ? P.texto : P.texto3, 2)
             i++
@@ -5773,6 +6635,7 @@ class App {
         cx := xi + wi - 214, K := (id, q, L, i, fn) => this.Combo(id, cx, q + 13, 200, 36, L, i, fn)
         AC := () => (S("Actualizaciones"), q := F(Actualiza.Titulo, Actualiza.Detalle), Actualiza.Boton(cx, q + 13, 200), q := F("Buscar actualizaciones automáticamente", Actualiza.DetCada), this.Combo("asac", cx, q + 13, 200, 36, Actualiza.cadaT, Actualiza.Cual, (i) => Actualiza.PonCada(i)))
         AC()                                                ; siempre primero, así el botón no cambia de lugar
+        S("Idioma"), K("aidm", F("Idioma de los menús y botones", "Language · Idioma"), Lengua.nombres, Lengua.lang = "en" ? 2 : 1, ObjBindMethod(this, "PonIdioma"))
         S("Texto")
         K("afue", F("Letra", "Con la que se ve y se imprime el texto"), this.fuentes, this.Ind(this.fuentes, this.fuente), ObjBindMethod(this, "PonVal", "fuente", this.fuentes))
         L := []
@@ -5806,9 +6669,36 @@ class App {
         S("Al cerrar")
         q := F("Cerrar sin preguntar", this.recordar ? "No pregunta nada: al volver está todo como lo dejaste, incluso sin guardar" : "Desactivado: pregunta si querés guardar cada archivo con cambios"), this.Llave("arec", xi + wi - 58, q + 20, this.recordar, () => this.recordar := !this.recordar)
         S("Apariencia")
-        K("amat", F("Material de la ventana", Tema.material = "Sólido" ? "Tono liso, sin transparencia" : Tema.plano ? "Tono liso: tu Windows no está mostrando la transparencia" : Tema.falso ? "Dibujado por el programa con tu fondo de pantalla" : "Dibujado por Windows"), Tema.materiales, this.Ind(Tema.materiales, Tema.material), ObjBindMethod(this, "PonTema", "material", Tema.materiales))
+        K("amat", F("Material de la ventana", Tema.material = "Sólido" ? "Tono liso, sin transparencia" : Tema.plano ? (Tema.material = "Acrílico" && Tema.motor = "Automático" && !Tema.SinTransp() ? "Gris acrílico liso, igual que en rustyfiles" : "Tono liso: tu Windows no está mostrando la transparencia") : Tema.falso ? (Papel.Vivo() ? "Vidrio en vivo: se ve lo que hay detrás de la ventana" : "Dibujado por el programa con tu fondo de pantalla") : "Dibujado por Windows"), Tema.materiales, this.Ind(Tema.materiales, Tema.material), ObjBindMethod(this, "PonTema", "material", Tema.materiales))
         K("aton", F("Color de fondo", Tema.opaco && Tema.P.oscuro ? "El de cada material, o el gris azulado del tema graphite de rustyfiles" : "Se nota en el tema oscuro y con el fondo liso"), Tema.tonos, this.Ind(Tema.tonos, Tema.tono), ObjBindMethod(this, "PonTema", "tono", Tema.tonos))
         K("aint", F("Transparencia", Tema.opaco ? "Con este material no cambia nada: el fondo es liso" : "Cuánto se ve lo que hay detrás"), this.intensidades, this.Ind(this.intensidades, Tema.intens), ObjBindMethod(this, "PonTema", "intens", this.intensidades))
+        if (Tema.material = "HyperGlass" && !Tema.plano) {   ; HyperGlass: los mismos ajustes que rustyfiles
+            K("avmo", F("Motor del vidrio", Tema.vidrioWin ? Tema.porque : "Propio: todos los ajustes, quieto al arrastrar"), ["Windows", "Propio"], Tema.vidrioWin ? 1 : 2, (i) => this.PonVidrio("vidrioWin", i = 1))
+            if Tema.UsaWindows() {                           ; el desenfoque lo pone Windows: solo se elige el tinte y la capa
+                q := F("Configuración de HyperGlass", "Los cambios se ven al instante"), this.BTexto("avre", xi + wi - 214, q + 13, 200, 36, "Restablecer valores", () => this.PonVidrio("todo"))
+                for r in [["tinte", "Tinte", "Cuánto tono del tema va encima del vidrio"], ["capa", "Capa de superficie", "Cuánto cubren el vidrio los fondos. Muy baja, cuesta leer"]] {
+                    q := F(r[2], r[3]), cl := r[1]                ; ojo: no usar «k», que es la misma variable que K
+                    this.Desliza("av" cl, xi + wi - 214, q + 31, 160, Tema.%cl% / 100, this.VidrioFn(cl))
+                    Gfx.TextoC(Tema.%cl%, xi + wi - 50, q + 20, 36, 22, 13, P.texto2, 2)
+                }
+            } else {
+                q := F("Ver lo que hay detrás", !Papel.vivoOk ? "Tu Windows no lo permite: se ve el fondo de pantalla" : Tema.vivo ? "En vivo: íconos y ventanas de atrás" : "Solo el fondo de pantalla. La ventana sale en las capturas")
+                this.Llave("avvi", xi + wi - 58, q + 20, Tema.vivo && Papel.vivoOk, () => this.PonVidrio("vivo"))
+                if Papel.Vivo() {
+                    q := F("Configuración de HyperGlass", "Los cambios se ven al instante"), this.BTexto("avre", xi + wi - 214, q + 13, 200, 36, "Restablecer valores", () => this.PonVidrio("todo"))
+                    for r in [["escarcha", "Escarcha", "Cuánto se desenfoca. En 0 es transparente"]
+                        , ["tinte", "Tinte", "Cuánto tono del tema va encima del vidrio"]
+                        , ["refraccion", "Refracción de bordes", "Cuánto desvían los bordes lo de atrás"], ["saturacion", "Saturación de color", "Qué tan intensos se ven los colores"]
+                        , ["capa", "Capa de superficie", "Cuánto cubren el vidrio los fondos. Muy baja, cuesta leer"]] {
+                        q := F(r[2], r[3]), cl := r[1]                ; ojo: no usar «k», que es la misma variable que K
+                        this.Desliza("av" cl, xi + wi - 214, q + 31, 160, Tema.%cl% / 100, this.VidrioFn(cl))
+                        Gfx.TextoC(Tema.%cl%, xi + wi - 50, q + 20, 36, 22, 13, P.texto2, 2)
+                    }
+                    q := F("Sin refracción si está maximizada", "Desactiva la refracción de bordes en las ventanas maximizadas"), this.Llave("avrm", xi + wi - 58, q + 20, Tema.refMax, () => this.PonVidrio("refMax"))
+                    q := F("Congelar el vidrio cuando no esté al frente", "Guarda la última imagen y gasta menos"), this.Llave("avco", xi + wi - 58, q + 20, Tema.congela, () => this.PonVidrio("congela"))
+                }
+            }
+        }
         K("amod", F("Tema", "Oscuro, claro o el que use Windows"), this.modos, this.Ind(this.modos, Tema.modo), ObjBindMethod(this, "PonTema", "modo", this.modos))
         q := F("Color de acento", Tema.acento = "Sistema" ? "Sistema (el de Windows)" : Tema.acento), px := xi + wi - 14 - Tema.ordenCol.Length * 28
         for n in Tema.ordenCol {
@@ -5833,6 +6723,40 @@ class App {
         Gfx.Texto("Hecho por EsqueletonBX con AutoHotkey 2.0.35. No necesitás instalar AutoHotkey para usarlo.", xi + 2, yy + 8, wi, 22, 12, P.texto3), yy += 44
         this.CierraZona("ajus", yy)
     }
+    static Desliza(id, x, y, w, v, fn) {                    ; control deslizante de 0 a 1
+        P := Tema.P, v := Max(0, Min(1, v)), px := x + 7 + (w - 14) * v, enc := this.sobre == id || this.presion == id
+        Gfx.Caja(x + 4, y - 2, w - 8, 4, 2, P.texto3 & 0xFFFFFF | 0x60000000), Gfx.Caja(x + 4, y - 2, Max(4, px - x - 4), 4, 2, P.acento)
+        Gfx.Punto(px, y, 7.5, P.tarjeta), Gfx.Aro(px, y, 7.5, P.borde, 1), Gfx.Punto(px, y, enc ? 5.4 : 4.4, P.acento)
+        this.Hit(id, x - 4, y - 14, w + 8, 28, 0, ObjBindMethod(this, "DeslizaBaja", x, w, fn))
+    }
+    static DeslizaBaja(x, w, fn, mx, my, doble) {
+        mv := (ax, ay) => fn.Call(Max(0, Min(1, (ax - x - 7) / (w - 14))))
+        mv.Call(mx, my), this.arrastre := mv
+    }
+    static VidrioFn(k) => (v) => this.PonVidrio(k, Round(v * 100))
+    static PonVidrio(k, v := "") {                          ; v vacío: da vuelta una llave
+        if (k = "vidrioWin") {                              ; cambia el motor: se vuelve a aplicar el material
+            Tema.vidrioWin := v, this.AplicaTema(), SetTimer(ObjBindMethod(this, "GuardaCfg"), -700)
+            return
+        }
+        if (k = "todo") {                                   ; vuelve a los valores de fábrica
+            for cl, d in Tema.vidrioD
+                Tema.%cl% := d
+            Tema.Arma(), Papel.reg := "", this.Refresca()
+        } else if (v = "") {
+            Tema.%k% := !Tema.%k%
+            if (k = "vivo")
+                this.AplicaTema()                           ; cambia si la ventana sale o no en las capturas
+            else
+                Papel.reg := "", this.Refresca()
+        } else if (Tema.%k% != v) {
+            Tema.%k% := v, Papel.reg := ""
+            if (k = "capa" || k = "tinte" && Tema.UsaWindows())     ; cambian los colores de los fondos
+                Tema.Arma()
+            this.Refresca()
+        }
+        SetTimer(ObjBindMethod(this, "GuardaCfg"), -700)
+    }
     static Predet() {
         try Run("ms-settings:defaultapps" (VerCompare(A_OSVersion, "10.0.22000") >= 0 ? "?registeredAppUser=" StrReplace(this.nombre, " ", "%20") : ""))
         catch
@@ -5850,4 +6774,4 @@ Sano(s) {
         s := SubStr(s, 1, -1)
     return s
 }
-Mil(n) => RegExReplace(String(n), "\B(?=(\d{3})+$)", ".")
+Mil(n) => RegExReplace(String(n), "\B(?=(\d{3})+$)", Lengua.lang = "en" ? "," : ".")

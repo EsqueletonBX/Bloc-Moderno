@@ -5,7 +5,7 @@
 ;@Ahk2Exe-SetDescription Instalador de Bloc Moderno
 ;@Ahk2Exe-SetCompanyName EsqueletonBX
 ;@Ahk2Exe-SetCopyright © 2026 EsqueletonBX
-;@Ahk2Exe-SetVersion 1.4.8
+;@Ahk2Exe-SetVersion 1.6.0
 ;@Ahk2Exe-SetMainIcon BlocModerno.ico
 ; ══════════════════════════════════════════════════════════════════════
 ;  INSTALADOR DE BLOC MODERNO  ·  AutoHotkey v2.0.35
@@ -23,7 +23,7 @@
 
 ; ── Datos del programa: para otra app alcanza con cambiar esto y el FileInstall de Copia() ──
 global APP := "Bloc Moderno"
-global VERSION := "1.4.8"                  ; subila en cada versión nueva, igual que arriba
+global VERSION := "1.6.0"                  ; subila en cada versión nueva, igual que arriba
 global EDITOR := "EsqueletonBX"
 global CLAVE := "BlocModerno"         ; nombre interno: no lo cambies entre versiones
 global EXE := "BlocModerno.exe"
@@ -34,6 +34,9 @@ global REG_APP := "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\" CL
 global REG_INICIO := "HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 global ACCESO_MENU := A_Programs "\" APP ".lnk", ACCESO_ESCR := A_Desktop "\" APP ".lnk"
 
+; el instalador sale en el idioma de Windows: español si Windows está en español, si no en inglés
+global INGLES := (DllCall("GetUserDefaultUILanguage", "ushort") & 0x3FF) != 0x0A
+Tx(es, en) => INGLES ? en : es
 global DIRICO := CARPETA "\iconos"        ; uno por tipo de archivo, los dibuja la clase Iconos
 global CLASES := "HKCU\Software\Classes\", PROG := "BlocModerno.Texto", CAP := "Software\BlocModerno\Capabilities"
 
@@ -92,7 +95,7 @@ Asocia() {
     ab := '"' CARPETA "\" EXE '" "%1"', ic := CARPETA "\" EXE ",0", ok := Iconos.Hace(DIRICO)
     RegWrite(ab, "REG_SZ", CLASES "Applications\" EXE "\shell\open\command"), RegWrite(APP, "REG_SZ", CLASES "Applications\" EXE, "FriendlyAppName")
     RegWrite(ok ? DIRICO "\Texto.ico" : ic, "REG_SZ", CLASES "Applications\" EXE "\DefaultIcon")
-    RegWrite(APP, "REG_SZ", "HKCU\" CAP, "ApplicationName"), RegWrite("Bloc de notas con pestañas", "REG_SZ", "HKCU\" CAP, "ApplicationDescription"), RegWrite(ic, "REG_SZ", "HKCU\" CAP, "ApplicationIcon")
+    RegWrite(APP, "REG_SZ", "HKCU\" CAP, "ApplicationName"), RegWrite(Tx("Bloc de notas con pestañas", "Notepad with tabs"), "REG_SZ", "HKCU\" CAP, "ApplicationDescription"), RegWrite(ic, "REG_SZ", "HKCU\" CAP, "ApplicationIcon")
     for k, q in Iconos.tipos {                              ; cada tipo tiene su nombre y su ícono
         p := CLAVE "." k
         RegWrite(q[1], "REG_SZ", CLASES p), RegWrite(ok ? DIRICO "\" k ".ico" : ic, "REG_SZ", CLASES p "\DefaultIcon"), RegWrite(ab, "REG_SZ", CLASES p "\shell\open\command")
@@ -171,7 +174,7 @@ Copia(destino) {
         } catch Error as e
             Sleep(200)
     }
-    throw Error("No se pudo copiar el programa. Cerralo e intentá de nuevo")
+    throw Error(Tx("No se pudo copiar el programa. Cerralo e intentá de nuevo", "Couldn't copy the program. Close it and try again"))
 }
 
 ; ══════════════════════════ DESINSTALAR ═══════════════════════════════
@@ -190,7 +193,7 @@ Desinstala(borraDatos) {
                     Sleep(200)
             }
     if FileExist(CARPETA "\" EXE)
-        throw Error("No se pudo borrar el programa. Cerralo e intentá de nuevo")
+        throw Error(Tx("No se pudo borrar el programa. Cerralo e intentá de nuevo", "Couldn't delete the program. Close it and try again"))
     if borraDatos
         for f in ["config.ini", "errores.txt"]
             try FileDelete(DATOS "\" f)
@@ -249,18 +252,18 @@ class Iconos {
     ; clave: [descripción que muestra el Explorador, extensiones, color, dibujo]  ·  grilla de 64×64
     ; P línea · C punto · R rectángulo · F rectángulo relleno · W línea blanca
     static tipos := Map(
-        "Texto", ["Documento de texto", [".txt"], 0x5F6B7A, "P 20 27 44 27|P 20 34 44 34|P 20 41 44 41|P 20 48 35 48"],
-        "Registro", ["Registro", [".log"], 0x5F6B7A, "C 21 28 2.4|P 28 28 44 28|C 21 38 2.4|P 28 38 44 38|C 21 48 2.4|P 28 48 40 48"],
-        "Markdown", ["Documento de Markdown", [".md", ".markdown"], 0x6B4FC8, "P 17 47 17 30 23.5 39 30 30 30 47|P 40 30 40 47|P 34.5 41.5 40 47 45.5 41.5"],
-        "Config", ["Archivo de configuración", [".ini", ".cfg", ".conf", ".yml", ".yaml", ".toml"], 0x0F7C86, "P 18 29 46 29|C 38 29 4|P 18 38.5 46 38.5|C 26 38.5 4|P 18 48 46 48|C 40 48 4"],
-        "Tabla", ["Tabla CSV", [".csv"], 0x18824A, "R 18 27 28 22 2|P 18 34.5 46 34.5|P 18 41.8 46 41.8|P 28 27 28 49"],
-        "Json", ["Archivo JSON", [".json"], 0xB87400, "P 28 27 25 27.6 24 30 24 34 23 36.6 20 38 23 39.4 24 42 24 46 25 48.4 28 49|P 36 27 39 27.6 40 30 40 34 41 36.6 44 38 41 39.4 40 42 40 46 39 48.4 36 49"],
-        "Web", ["Página o datos con etiquetas", [".html", ".htm", ".xml"], 0xD4511E, "P 25 30 17 38 25 46|P 39 30 47 38 39 46|P 35 27 29 49"],
-        "Css", ["Hoja de estilos", [".css"], 0x1F6FD0, "P 28.5 27 25 49|P 39.5 27 36 49|P 20.5 34 45 34|P 19 42 43.5 42"],
-        "Js", ["Código JavaScript", [".js"], 0xE0A800, "F 17 24 30 28 5|W 28 31 28 42 26.6 44.8 24 45.2 22 43.4|W 41.5 33 39.5 31 36 31 34.6 33.6 36 36.8 39.6 38.6 41.4 41.2 40.4 44.4 37 45.4 34 43.4"],
-        "Ahk", ["Código de AutoHotkey", [".ahk"], 0x2E9E4F, "F 17 24 30 28 7|W 25.5 45.5 32 30.5 38.5 45.5|W 28 40.6 36 40.6"],
-        "Consola", ["Código para la consola", [".bat", ".cmd", ".ps1"], 0x30353D, "F 16 25 32 26 5|W 22.5 32 28.5 38 22.5 44|W 32 44.5 41 44.5"],
-        "Subtitulos", ["Subtítulos", [".srt"], 0xC23A7A, "R 16 27 32 22 5|P 22 37 30 37|P 35 37 42 37|P 22 43 27 43|P 32 43 42 43"])
+        "Texto", [Tx("Documento de texto", "Text document"), [".txt"], 0x5F6B7A, "P 20 27 44 27|P 20 34 44 34|P 20 41 44 41|P 20 48 35 48"],
+        "Registro", [Tx("Registro", "Log file"), [".log"], 0x5F6B7A, "C 21 28 2.4|P 28 28 44 28|C 21 38 2.4|P 28 38 44 38|C 21 48 2.4|P 28 48 40 48"],
+        "Markdown", [Tx("Documento de Markdown", "Markdown document"), [".md", ".markdown"], 0x6B4FC8, "P 17 47 17 30 23.5 39 30 30 30 47|P 40 30 40 47|P 34.5 41.5 40 47 45.5 41.5"],
+        "Config", [Tx("Archivo de configuración", "Configuration file"), [".ini", ".cfg", ".conf", ".yml", ".yaml", ".toml"], 0x0F7C86, "P 18 29 46 29|C 38 29 4|P 18 38.5 46 38.5|C 26 38.5 4|P 18 48 46 48|C 40 48 4"],
+        "Tabla", [Tx("Tabla CSV", "CSV table"), [".csv"], 0x18824A, "R 18 27 28 22 2|P 18 34.5 46 34.5|P 18 41.8 46 41.8|P 28 27 28 49"],
+        "Json", [Tx("Archivo JSON", "JSON file"), [".json"], 0xB87400, "P 28 27 25 27.6 24 30 24 34 23 36.6 20 38 23 39.4 24 42 24 46 25 48.4 28 49|P 36 27 39 27.6 40 30 40 34 41 36.6 44 38 41 39.4 40 42 40 46 39 48.4 36 49"],
+        "Web", [Tx("Página o datos con etiquetas", "Tagged page or data"), [".html", ".htm", ".xml"], 0xD4511E, "P 25 30 17 38 25 46|P 39 30 47 38 39 46|P 35 27 29 49"],
+        "Css", [Tx("Hoja de estilos", "Style sheet"), [".css"], 0x1F6FD0, "P 28.5 27 25 49|P 39.5 27 36 49|P 20.5 34 45 34|P 19 42 43.5 42"],
+        "Js", [Tx("Código JavaScript", "JavaScript code"), [".js"], 0xE0A800, "F 17 24 30 28 5|W 28 31 28 42 26.6 44.8 24 45.2 22 43.4|W 41.5 33 39.5 31 36 31 34.6 33.6 36 36.8 39.6 38.6 41.4 41.2 40.4 44.4 37 45.4 34 43.4"],
+        "Ahk", [Tx("Código de AutoHotkey", "AutoHotkey code"), [".ahk"], 0x2E9E4F, "F 17 24 30 28 7|W 25.5 45.5 32 30.5 38.5 45.5|W 28 40.6 36 40.6"],
+        "Consola", [Tx("Código para la consola", "Console script"), [".bat", ".cmd", ".ps1"], 0x30353D, "F 16 25 32 26 5|W 22.5 32 28.5 38 22.5 44|W 32 44.5 41 44.5"],
+        "Subtitulos", [Tx("Subtítulos", "Subtitles"), [".srt"], 0xC23A7A, "R 16 27 32 22 5|P 22 37 30 37|P 35 37 42 37|P 22 43 27 43|P 32 43 42 43"])
     static tams := [16, 20, 24, 32, 40, 48, 64, 96, 256], g := 0
 
     static Hace(dir) {                                      ; true si quedaron todos
@@ -357,7 +360,7 @@ class Ventana {
     static Abre(quitar) {
         this.anterior := RegRead(REG_APP, "DisplayVersion", "")
         this.quitar := quitar
-        g := this.g := Gui("-MinimizeBox -MaximizeBox", quitar ? "Desinstalar " APP : "Instalar " APP)
+        g := this.g := Gui("-MinimizeBox -MaximizeBox", quitar ? Tx("Desinstalar ", "Uninstall ") APP : Tx("Instalar ", "Install ") APP)
         g.BackColor := "202020", g.MarginX := 0, g.MarginY := 0
         for q in [[20, 1], [33, 2], [35, 0x202020]]         ; barra oscura, esquinas redondeadas, mismo color
             try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", g.Hwnd, "int", q[1], "int*", q[2], "int", 4)
@@ -441,23 +444,23 @@ class Ventana {
     }
     static PantInicio() {
         a := this.anterior, n := a = "" ? 0 : VerCompare(VERSION, a)
-        this.sub.Value := "Versión " VERSION (a != "" && n ? "   ·   instalada: " a : "")
-        this.men.Value := a = "" ? "Se instala solo para tu usuario y no necesita permisos de administrador."
-            : n > 0 ? "Se va a actualizar. Tus ajustes y borradores se conservan."
-            : n = 0 ? "Esta versión ya está instalada. Podés volver a instalarla o quitarla."
-            : "Tenés instalada una versión más nueva que esta."
-        this.Pon(this.c1, "Crear un acceso directo en el escritorio", a = "" || FileExist(ACCESO_ESCR) != "")
-        this.PonB(this.pri, a = "" ? "Instalar" : n > 0 ? "Actualizar" : n = 0 ? "Reinstalar" : "Instalar igual", (*) => this.Hace())
+        this.sub.Value := Tx("Versión ", "Version ") VERSION (a != "" && n ? Tx("   ·   instalada: ", "   ·   installed: ") a : "")
+        this.men.Value := a = "" ? Tx("Se instala solo para tu usuario y no necesita permisos de administrador.", "It installs only for your user and doesn't need administrator rights.")
+            : n > 0 ? Tx("Se va a actualizar. Tus ajustes y borradores se conservan.", "It will be updated. Your settings and drafts are kept.")
+            : n = 0 ? Tx("Esta versión ya está instalada. Podés volver a instalarla o quitarla.", "This version is already installed. You can reinstall or remove it.")
+            : Tx("Tenés instalada una versión más nueva que esta.", "You have a newer version installed than this one.")
+        this.Pon(this.c1, Tx("Crear un acceso directo en el escritorio", "Create a desktop shortcut"), a = "" || FileExist(ACCESO_ESCR) != "")
+        this.PonB(this.pri, a = "" ? Tx("Instalar", "Install") : n > 0 ? Tx("Actualizar", "Update") : n = 0 ? Tx("Reinstalar", "Reinstall") : Tx("Instalar igual", "Install anyway"), (*) => this.Hace())
         if (a = "")
-            this.PonB(this.sec, "Cancelar", (*) => ExitApp())
+            this.PonB(this.sec, Tx("Cancelar", "Cancel"), (*) => ExitApp())
         else
-            this.PonB(this.sec, "Desinstalar", (*) => (this.quitar := true, this.PantQuitar()))
+            this.PonB(this.sec, Tx("Desinstalar", "Uninstall"), (*) => (this.quitar := true, this.PantQuitar()))
     }
     static PantQuitar() {
-        this.sub.Value := "Desinstalar"
-        this.men.Value := "Se van a quitar el programa y sus accesos directos."
-        this.Pon(this.c1, "Borrar también mis ajustes, borradores y versiones anteriores", 0)
-        this.PonB(this.pri, "Desinstalar", (*) => this.Hace()), this.PonB(this.sec, "Cancelar", (*) => ExitApp())
+        this.sub.Value := Tx("Desinstalar", "Uninstall")
+        this.men.Value := Tx("Se van a quitar el programa y sus accesos directos.", "The program and its shortcuts will be removed.")
+        this.Pon(this.c1, Tx("Borrar también mis ajustes, borradores y versiones anteriores", "Also delete my settings, drafts and earlier versions"), 0)
+        this.PonB(this.pri, Tx("Desinstalar", "Uninstall"), (*) => this.Hace()), this.PonB(this.sec, Tx("Cancelar", "Cancel"), (*) => ExitApp())
     }
     static AbreApp() {
         static abriendo := false
@@ -466,7 +469,7 @@ class Ventana {
         abriendo := true
         try Run('"' CARPETA "\" EXE '"', CARPETA, , &pid)
         catch {
-            abriendo := false, this.men.Value := "No se pudo abrir. Probá desde el menú Inicio."
+            abriendo := false, this.men.Value := Tx("No se pudo abrir. Probá desde el menú Inicio.", "Couldn't open it. Try from the Start menu.")
             return
         }
         ; el instalador le cede el foco y recién se cierra cuando el programa ya está adelante
@@ -481,7 +484,7 @@ class Ventana {
     static Hace() {
         q := this.quitar, op1 := this.c1.c.Value
         this.Pon(this.c1, "", 0), this.PonB(this.pri, "", (*) => 0), this.PonB(this.sec, "", (*) => 0)
-        this.men.Value := q ? "Desinstalando…" : "Instalando…", this.barra.Value := 15, this.barra.Visible := true
+        this.men.Value := q ? Tx("Desinstalando…", "Uninstalling…") : Tx("Instalando…", "Installing…"), this.barra.Value := 15, this.barra.Visible := true
         Sleep(150)
         try {
             if q
@@ -490,7 +493,7 @@ class Ventana {
                 Instala(op1)
         } catch Error as e {
             this.barra.Visible := false, this.men.Value := e.Message
-            this.PonB(this.pri, "Reintentar", (*) => this.Hace()), this.PonB(this.sec, "Cerrar", (*) => ExitApp())
+            this.PonB(this.pri, Tx("Reintentar", "Try again"), (*) => this.Hace()), this.PonB(this.sec, Tx("Cerrar", "Close"), (*) => ExitApp())
             this.c1.c.Value := op1
             return
         }
@@ -498,12 +501,12 @@ class Ventana {
             this.barra.Value := 15 + A_Index * 5, Sleep(15)
         this.barra.Visible := false
         if q
-            this.sub.Value := "Desinstalado", this.men.Value := "Listo, se quitó de tu equipo." (op1 ? "" : " Tus ajustes y borradores quedaron guardados por si lo volvés a instalar.")
+            this.sub.Value := Tx("Desinstalado", "Uninstalled"), this.men.Value := Tx("Listo, se quitó de tu equipo.", "Done, it was removed from your computer.") (op1 ? "" : Tx(" Tus ajustes y borradores quedaron guardados por si lo volvés a instalar.", " Your settings and drafts were kept in case you install it again."))
         else {
-            this.sub.Value := "Versión " VERSION, this.men.Value := "Listo. Lo encontrás en el menú Inicio como «" APP "»."
-            this.PonB(this.sec, "Cerrar", (*) => ExitApp()), this.PonB(this.pri, "Abrir", (*) => this.AbreApp())
+            this.sub.Value := Tx("Versión ", "Version ") VERSION, this.men.Value := Tx("Listo. Lo encontrás en el menú Inicio como «", "Done. You'll find it in the Start menu as “") APP Tx("».", "”.")
+            this.PonB(this.sec, Tx("Cerrar", "Close"), (*) => ExitApp()), this.PonB(this.pri, Tx("Abrir", "Open"), (*) => this.AbreApp())
             return
         }
-        this.PonB(this.pri, "Cerrar", (*) => ExitApp())
+        this.PonB(this.pri, Tx("Cerrar", "Close"), (*) => ExitApp())
     }
 }
