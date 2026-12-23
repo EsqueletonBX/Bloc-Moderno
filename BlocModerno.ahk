@@ -23,6 +23,7 @@
 KeyHistory(0)
 ListLines(0)
 App.Start()
+Critical("Off")
 
 ; ══════════════════════════ DIBUJO (GDI+) ═════════════════════════════
 class Gfx {
@@ -407,7 +408,7 @@ class Tema {
         this.entera := entera, this.Margen(h)
         DllCall("SendMessageW", "ptr", h, "uint", 0x86, "ptr", 1, "ptr", -1)     ; activa: si no, Windows pinta el material gris liso
         if (h = App.hwnd)
-            Papel.Afinidad(h)
+            Papel.Afinidad(h), App.PonPincel()
     }
     static entera := false
     ; el material solo va detrás de la barra de arriba y la de estado: así el texto siempre tiene fondo firme
@@ -3877,16 +3878,17 @@ class App {
             }
         WinSetTitle(this.interno (this.ranura = 1 ? "" : this.ranura), A_ScriptHwnd), OnMessage(0x4A, ObjBindMethod(this, "MCopia"))
         OnError(ObjBindMethod(this, "Fallo")), this.Lee(), Gfx.Init(), DllCall("LoadLibrary", "str", "Msftedit.dll", "ptr")
-        this.gui := Gui("-Caption +Resize +MinimizeBox +MaximizeBox -DPIScale +0x02000000", this.nombre)
+        this.gui := Gui("+Caption +Resize +MinimizeBox +MaximizeBox -DPIScale +0x02000000", this.nombre)
         this.gui.BackColor := "000000", this.hwnd := this.gui.Hwnd
         dpi := 0
         try dpi := DllCall("GetDpiForWindow", "ptr", this.hwnd, "uint")
         this.dpi := dpi ? dpi : A_ScreenDPI, Gfx.esc := this.dpi / 96 * this.escala / 100
-        for par in [[0x0F, "MPinta"], [0x14, "MBorra"], [0x83, "MCalcula"], [0x84, "MZona"], [0x86, "MActivaNC"], [0x24, "MLimites"], [0x46, "MUbica"], [0x85, "MSinMarco"], [0xAE, "MSinMarco"], [0xAF, "MSinMarco"], [0x112, "MSistema"], [0x03, "MMovida"], [0x05, "MTam"], [0x06, "MActiva"]
+        for par in [[0x0F, "MPinta"], [0x14, "MBorra"], [0x83, "MCalcula"], [0x84, "MZona"], [0x86, "MActivaNC"], [0x24, "MLimites"], [0x46, "MUbica"], [0x47, "MPosCambiada"], [0x85, "MSinMarco"], [0xAE, "MSinMarco"], [0xAF, "MSinMarco"], [0x112, "MSistema"], [0x03, "MMovida"], [0x05, "MTam"], [0x06, "MActiva"]
             , [0x200, "MMueve"], [0x2A3, "MSale"], [0x2A2, "MSale"], [0x201, "MBaja"], [0x203, "MBaja"], [0x202, "MSube"], [0x204, "MDer"], [0x205, "MDerSube"], [0x207, "MMedio"], [0x20A, "MRueda"], [0x20E, "MRuedaH"]
             , [0xA0, "MNcMueve"], [0xA1, "MNcBaja"], [0xA2, "MNcSube"], [0xA3, "MNcBaja"], [0x100, "MTecla"], [0x104, "MTecla"], [0x102, "MLetra"], [0x07, "MFoco"], [0x111, "MOrden"]
             , [0x20, "MCursor"], [0x2E0, "MDpi"], [0x1A, "MCambio"], [0x215, "MSuelta"]]
             OnMessage(par[1], ObjBindMethod(this, par[2]), 3)
+        this.Cubre(true)                                     ; antes del primer cálculo y del material
         this.gui.OnEvent("Close", (*) => (this.Cierra(), 1)), this.gui.OnEvent("DropFiles", (g, c, L, *) => this.AbreVarios(L))
         OnExit(ObjBindMethod(this, "Sale"))
         for k in ["busca", "reemp", "ir", "url"]
@@ -3894,11 +3896,11 @@ class App {
         Tema.Aplica(this.hwnd), this.Icono()
         if this.fijada
             WinSetAlwaysOnTop(1, this.hwnd)
-        for k, m in Map("fCuadro", "Refresca", "fAnima", "Anima", "fSinTit", "FinTitulo", "fAviso", "FinAviso", "fSesion", "GuardaSesion", "fCuenta", "Recuenta", "fExt", "MiraDisco", "fPost", "Sincro", "fMd", "MiraMd", "fOrto", "MiraOrto", "fAcom", "AcomodaYa", "fAyuda", "Ayuda")
+        for k, m in Map("fCuadro", "Refresca", "fAnima", "Anima", "fAviso", "FinAviso", "fSesion", "GuardaSesion", "fCuenta", "Recuenta", "fExt", "MiraDisco", "fPost", "Sincro", "fMd", "MiraMd", "fOrto", "MiraOrto", "fAcom", "AcomodaYa", "fAyuda", "Ayuda")
             this.%k% := ObjBindMethod(this, m)
         this.gui.Show("Hide")
         MonitorGetWorkArea(, &ml, &mt, &mr, &mb), w := Min(this.anchoIni, mr - ml), h := Min(this.altoIni, mb - mt)
-        DllCall("SetWindowPos", "ptr", this.hwnd, "ptr", 0, "int", ml + (mr - ml - w) // 2, "int", mt + (mb - mt - h) // 2, "int", w, "int", h, "uint", 0x24)
+        DllCall("SetWindowPos", "ptr", this.hwnd, "ptr", 0, "int", ml + (mr - ml - w) // 2, "int", mt + (mb - mt - h) // 2, "int", w, "int", h, "uint", 0x34)
         this.Acomoda(), this.listo := true, mal := this.LeeSesion(this.sesion)
         if (this.ranura = 1)
             this.Rescata()
@@ -3906,23 +3908,15 @@ class App {
             this.Abre(r)
         if !this.hojas.Length
             this.Nueva()
-        ; se muestra tapada, se dibuja entera y recién ahí se destapa: así Windows no llega a mostrar la ventana en blanco
-        this.Cubre(true), DllCall("ShowWindow", "ptr", this.hwnd, "int", this.maxIni ? 3 : 5), DllCall("SetForegroundWindow", "ptr", this.hwnd)
-        this.VeHoja(this.act), this.Refresca(), DllCall("RedrawWindow", "ptr", this.hwnd, "ptr", 0, "ptr", 0, "uint", 0x0185)
-        try DllCall("dwmapi\DwmFlush")
-        SetTimer(ObjBindMethod(this, "Destapa"), -60)
+        this.VeHoja(this.act)
+        this.Presenta(this.maxIni), DllCall("SetForegroundWindow", "ptr", this.hwnd)
         SetTimer(ObjBindMethod(this, "Late"), 530), SetTimer(ObjBindMethod(this, "Vigila"), 40), SetTimer(this.fSesion, 4000), Actualiza.Ini("BlocModerno", this.ranura = 1)
         if mal
             this.Aviso(mal)
         if (this.idioma = "")                               ; la primera vez: que elija el idioma
             SetTimer(() => this.EligeIdioma(), -400)
     }
-    ; se destapa recién cuando el primer dibujo ya llegó a la pantalla: antes se llegaba a ver un instante blanco o vacío
-    static Destapa() {
-        try DllCall("dwmapi\DwmFlush")
-        this.Cubre(false)
-    }
-    static Cubre(si) {                                       ; DWMWA_CLOAK: Windows la oculta sin animación ni fondo blanco
+    static Cubre(si) {                                       ; DWMWA_CLOAK
         try DllCall("dwmapi\DwmSetWindowAttribute", "ptr", this.hwnd, "uint", 13, "int*", si ? 1 : 0, "uint", 4)
     }
     static EligeIdioma() {
@@ -5105,45 +5099,71 @@ class App {
 
     ; ── Mensajes de Windows ────────────────────────────────────────────
     static Mia(h) => h = this.hwnd
+    ; El dibujo en memoria no necesita un DC de pantalla. Al abrir se prepara
+    ; antes de hacer visible la ventana. WM_PAINT también usa esta misma rutina.
+    static Renderiza(pw, ph) {
+        if (!Gfx.g || Gfx.w != pw || Gfx.h != ph || this.escUsada != Gfx.esc)
+            Gfx.Lienzo(pw, ph), this.escUsada := Gfx.esc, this.sucio := "todo"
+        z := this.sucio, this.sucio := "", k := Gfx.esc
+        if (z != "") {
+            ah := A_TickCount, this.dt := Min(40, ah - this.tPrev), this.tPrev := ah, this.animando := this.sigue := false
+            if z is Array {
+                for q in z
+                    this.Pinta(pw / k, ph / k, [q[1], q[2], q[3] - q[1], q[4] - q[2]])
+            } else
+                this.Pinta(pw / k, ph / k)
+            for id, v in this.anim
+                if (this.sobre == id ? v < 1 : true)
+                    this.animando := true
+            if this.sigue
+                SetTimer(this.fCuadro, -10)
+            else if this.animando
+                SetTimer(this.fAnima, -10)
+        }
+        DllCall("gdiplus\GdipFlush", "ptr", Gfx.g, "int", 1)
+        DllCall("GdiFlush")
+    }
     static MPinta(w, l, m, h) {
         if !this.Mia(h)
             return
         Critical
-        if this.pintando {                                  ; llegó otro pedido en medio del dibujo: queda para después
+        if (DllCall("IsIconic", "ptr", h) || !DllCall("IsWindowVisible", "ptr", h)) {
+            ; Conserva la última imagen real aunque Windows informe un tamaño de ícono.
+            DllCall("ValidateRect", "ptr", h, "ptr", 0)
+            return 0
+        }
+        if this.pintando {
             DllCall("ValidateRect", "ptr", h, "ptr", 0), this.repinta := true
             return 0
         }
-        this.pintando := true, this.repinta := false
-        if (this.sucio = "todo")                            ; asegura que llegue a pantalla todo lo que se va a dibujar
-            DllCall("InvalidateRect", "ptr", h, "ptr", 0, "int", 0)
-        ps := Buffer(80, 0), dc := DllCall("BeginPaint", "ptr", h, "ptr", ps, "ptr")
         this.Medida(&pw, &ph)
-        if (pw > 0 && ph > 0) {
-            if (!Gfx.g || Gfx.w != pw || Gfx.h != ph || this.escUsada != Gfx.esc)
-                Gfx.Lienzo(pw, ph), this.escUsada := Gfx.esc, this.sucio := "todo"
-            z := this.sucio, this.sucio := "", k := Gfx.esc
-            if (z != "") {                             ; vacío: solo hay que volver a mostrar lo ya dibujado
-                ah := A_TickCount, this.dt := Min(40, ah - this.tPrev), this.tPrev := ah, this.animando := this.sigue := false
-                if z is Array {
-                    for q in z
-                        this.Pinta(pw / k, ph / k, [q[1], q[2], q[3] - q[1], q[4] - q[2]])
-                } else
-                    this.Pinta(pw / k, ph / k)
-                for id, v in this.anim
-                    if (this.sobre == id ? v < 1 : true)
-                        this.animando := true
-                if this.sigue
-                    SetTimer(this.fCuadro, -10)
-                else if this.animando
-                    SetTimer(this.fAnima, -10)
+        if (!Gfx.g || Gfx.w != pw || Gfx.h != ph || this.escUsada != Gfx.esc)
+            this.sucio := "todo"
+        if (this.sucio = "todo")
+            DllCall("InvalidateRect", "ptr", h, "ptr", 0, "int", 0)
+        this.pintando := true, this.repinta := false
+        ps := Buffer(80, 0), dc := DllCall("BeginPaint", "ptr", h, "ptr", ps, "ptr")
+        try {
+            i := A_PtrSize + 4                              ; PAINTSTRUCT.rcPaint
+            x := NumGet(ps, i, "int"), y := NumGet(ps, i + 4, "int")
+            an := NumGet(ps, i + 8, "int") - x, al := NumGet(ps, i + 12, "int") - y
+            if (dc && pw > 0 && ph > 0 && an > 0 && al > 0) {
+                this.Renderiza(pw, ph)
+                ; Una transición rápida puede interrumpir hasta un hilo crítico.
+                this.Medida(&actualW, &actualH)
+                if (actualW != pw || actualH != ph || this.escUsada != Gfx.esc)
+                    this.repinta := true
+                else if !this.minimizada {
+                    de := Tema.falso ? Papel.Junta(x, y, an, al) : Gfx.hdc
+                    DllCall("BitBlt", "ptr", dc, "int", x, "int", y, "int", an, "int", al, "ptr", de, "int", x, "int", y, "uint", 0xCC0020)
+                    DllCall("GdiFlush")
+                }
             }
-            DllCall("gdiplus\GdipFlush", "ptr", Gfx.g, "int", 1), DllCall("GdiFlush")
-            x := NumGet(ps, 12, "int"), y := NumGet(ps, 16, "int"), an := NumGet(ps, 20, "int") - x, al := NumGet(ps, 24, "int") - y
-            de := Tema.falso ? Papel.Junta(x, y, an, al) : Gfx.hdc
-            DllCall("BitBlt", "ptr", dc, "int", x, "int", y, "int", an, "int", al, "ptr", de, "int", x, "int", y, "uint", 0xCC0020)
+        } finally {
+            DllCall("EndPaint", "ptr", h, "ptr", ps)
+            this.pintando := false
         }
-        DllCall("EndPaint", "ptr", h, "ptr", ps), this.pintando := false
-        if (this.repinta || this.sucio != "")
+        if (!this.minimizada && (this.repinta || this.sucio != ""))
             this.Refresca()
         return 0
     }
@@ -5222,13 +5242,26 @@ class App {
             this.sucio := z
     }
     static Anima() => this.RefrescaIds(this.sobre, this.anim*)
-    static MBorra(w, l, m, h) {
-        if this.Mia(h)
-            return 1
-    }
-    static MCalcula(w, l, m, h) {                           ; toda la ventana es área cliente (sin barra clásica)
-        if (!this.Mia(h) || !w)
+    static MCalcula(w, l, m, h) {
+        if !this.Mia(h)
             return
+        ; En ambos formatos de WM_NCCALCSIZE el primer campo es el RECT propuesto.
+        ; Windows puede dejar el marco invisible por fuera del monitor. Solo
+        ; recortamos el cliente, sin mover la ventana al terminar la animación.
+        if (l && DllCall("IsZoomed", "ptr", h) && !DllCall("IsIconic", "ptr", h)) {
+            mon := DllCall("MonitorFromRect", "ptr", l, "uint", 2, "ptr")
+            mi := Buffer(40, 0), NumPut("uint", 40, mi)
+            if (mon && DllCall("GetMonitorInfoW", "ptr", mon, "ptr", mi)) {
+                iz := NumGet(mi, 20, "int"), ar := NumGet(mi, 24, "int")
+                de := NumGet(mi, 28, "int"), ab := NumGet(mi, 32, "int")
+                if (iz = NumGet(mi, 4, "int") && ar = NumGet(mi, 8, "int") && de = NumGet(mi, 12, "int") && ab = NumGet(mi, 16, "int"))
+                    ab -= 1                                 ; deja acceso a la barra oculta
+                iz := Max(iz, NumGet(l, 0, "int")), ar := Max(ar, NumGet(l, 4, "int"))
+                de := Min(de, NumGet(l, 8, "int")), ab := Min(ab, NumGet(l, 12, "int"))
+                if (de > iz && ab > ar)
+                    NumPut("int", iz, "int", ar, "int", de, "int", ab, l)
+            }
+        }
         return 0
     }
     static XY(l) => [(l << 48 >> 48) / Gfx.esc, (l << 32 >> 48) / Gfx.esc]
@@ -5272,19 +5305,15 @@ class App {
         NumPut("int", Min(q[7] - q[5], Round(480 * Gfx.esc)), "int", Min(q[8] - q[6], Round(400 * Gfx.esc)), l, 24)
         return 0
     }
-    static MUbica(w, l, m, h) {                             ; Windows agranda las maximizadas unos píxeles hacia afuera: lo evita
-        if !this.Mia(h)
+    static MUbica(w, l, m, h) {
+        if (this.Mia(h) && this.minimizada && !this.tapaVuelta && !this.abriendo
+            && !(NumGet(l, 2 * A_PtrSize + 16, "uint") & 1) && NumGet(l, 2 * A_PtrSize, "int") > -30000)
+            this.TaparVuelta()                               ; vuelve de minimizada: tapada hasta tener su imagen
+        if (!this.Mia(h) || !Tema.falso || !Gfx.g || this.abriendo || this.minimizada)
             return
-        if (Tema.falso && !(NumGet(l, 32, "uint") & 2))
-            this.Adelanta(NumGet(l, 16, "int"), NumGet(l, 20, "int"))
-        if (NumGet(l, 32, "uint") & 1)
-            return
-        r := Buffer(16), x := NumGet(l, 16, "int"), y := NumGet(l, 20, "int"), an := NumGet(l, 24, "int"), al := NumGet(l, 28, "int")
-        NumPut("int", x, "int", y, "int", x + an, "int", y + al, r), mi := Buffer(40, 0), NumPut("uint", 40, mi)
-        DllCall("GetMonitorInfoW", "ptr", DllCall("MonitorFromRect", "ptr", r, "uint", 2, "ptr"), "ptr", mi)
-        ax := NumGet(mi, 20, "int"), ay := NumGet(mi, 24, "int"), bx := NumGet(mi, 28, "int"), by := NumGet(mi, 32, "int")
-        if (x < ax && y < ay && x + an > bx && y + al > by)
-            NumPut("int", ax, "int", ay, "int", bx - ax, "int", by - ay - (by = NumGet(mi, 16, "int") && ay = NumGet(mi, 8, "int")), l, 16)
+        i := 2 * A_PtrSize                                  ; WINDOWPOS.x
+        if !(NumGet(l, i + 16, "uint") & 2)
+            this.Adelanta(NumGet(l, i, "int"), NumGet(l, i + 4, "int"))
     }
     static MActiva(w, l, m, h) {
         if !this.Mia(h)
@@ -5301,31 +5330,22 @@ class App {
             return 0
     }
     static MTam(w, l, m, h) {
-        if this.Mia(h) {
-            if (w = 1)
-                return
-            this.maxi := w = 2, this.pop := 0
-            if (w = 2)
-                this.AjustaMax()
-            this.Acomoda(), this.Refresca()
-            if this.HasOwnProp("fSinTit")
-                SetTimer(this.fSinTit, -400)
+        if !this.Mia(h)
+            return
+        if (w = 1) {                                        ; SIZE_MINIMIZED
+            this.minimizada := true, this.copiaCompleta := false
+            return
         }
-    }
-    static ajustando := false
-    static AjustaMax() {                                    ; si maximizada no coincide con los bordes, la lleva justo al área de trabajo
-        if (this.ajustando || !DllCall("IsZoomed", "ptr", this.hwnd))
+        if (w != 0 && w != 2)
             return
-        r := Buffer(16), DllCall("GetWindowRect", "ptr", this.hwnd, "ptr", r), mi := Buffer(40, 0), NumPut("uint", 40, mi)
-        DllCall("GetMonitorInfoW", "ptr", DllCall("MonitorFromWindow", "ptr", this.hwnd, "uint", 2, "ptr"), "ptr", mi)
-        a := []
-        loop 4
-            a.Push(NumGet(mi, 16 + A_Index * 4, "int"))
-        if (NumGet(r, 0, "int") = a[1] && NumGet(r, 4, "int") = a[2] && NumGet(r, 8, "int") = a[3] && Abs(NumGet(r, 12, "int") - a[4]) <= 1)
-            return
-        this.ajustando := true
-        DllCall("SetWindowPos", "ptr", this.hwnd, "ptr", 0, "int", a[1], "int", a[2], "int", a[3] - a[1], "int", a[4] - a[2] - (a[4] = NumGet(mi, 16, "int") && a[2] = NumGet(mi, 8, "int")), "uint", 0x434)
-        this.ajustando := false
+        transicion := this.minimizada || (this.maxi != (w = 2))
+        this.minimizada := false, this.maxi := w = 2, this.pop := 0
+        this.Acomoda()
+        this.Refresca()
+        if (transicion && !this.abriendo && !this.pintando && DllCall("IsWindowVisible", "ptr", h))
+            this.PresentaYa()
+        if this.tapaVuelta
+            this.TerminaVuelta()
     }
     static MDpi(w, l, m, h) {
         if !this.Mia(h)
@@ -5544,24 +5564,199 @@ class App {
         }
     }
     static Maximiza() => this.Estado(DllCall("IsZoomed", "ptr", this.hwnd) ? 9 : 3)
-    static Titulada(si) {
-        st := DllCall("GetWindowLongPtrW", "ptr", this.hwnd, "int", -16, "ptr")
-        nu := si ? (st | 0xC00000) & ~0x80000 : (st & ~0xC00000) | 0x80000
-        if (nu != st)
-            DllCall("SetWindowLongPtrW", "ptr", this.hwnd, "int", -16, "ptr", nu, "ptr")
+    ; Conservar WS_CAPTION permite pedir las animaciones de Windows. El marco
+    ; queda a cargo de MCalcula y MZona durante toda la vida de la ventana.
+    static abriendo := false, minimizada := false, copiaCompleta := false
+    static AlternaAnim() {
+        this.animV := !this.animV
+        Tema.Dwm(this.hwnd, 3, !this.animV)
+    }
+    ; Al volver de minimizada, Windows a veces muestra la ventana un instante antes de tener su
+    ; imagen, y se ve toda blanca. Se la tapa desde que empieza a volver hasta que ya está dibujada.
+    static tapaVuelta := false, fDestapa := "", fTermina := "", tVuelta := 0, planB := true
+    static TaparVuelta() {
+        this.tapaVuelta := true, this.Cubre(true), this.tVuelta := A_TickCount
+        this.Registro("vuelve de minimizada: tapada")
+        if !this.fDestapa
+            this.fDestapa := ObjBindMethod(this, "Destapa", "seguridad")
+        SetTimer(this.fDestapa, -700)
+    }
+    ; Plan A: solo se destapa cuando la copia cubrió todo el cliente en una sola región
+    static TerminaVuelta(*) {
+        if !this.tapaVuelta
+            return
+        if !this.fTermina
+            this.fTermina := ObjBindMethod(this, "TerminaVuelta")
+        h := this.hwnd
+        if (this.pintando || DllCall("IsIconic", "ptr", h)) {
+            SetTimer(this.fTermina, -15)
+            return
+        }
+        if Tema.falso {                                     ; vidrio propio: su pintado ya es completo
+            this.PresentaYa(), this.Espera("vidrio propio")
+            return
+        }
+        this.PresentaYa()                                   ; dibuja lo que falte, sin borrar
+        for c in WinGetControlsHwnd(h)                      ; el texto (RichEdit) se pinta solo: que lo haga ya
+            if DllCall("IsWindowVisible", "ptr", c)
+                DllCall("RedrawWindow", "ptr", c, "ptr", 0, "ptr", 0, "uint", 0x185)
+        this.copiaCompleta := false
+        ok := this.CopiaPrevia(h)
+        falta := this.FaltaVer(h, &tipo)
+        this.Medida(&pw, &ph)
+        this.Registro("copia ok=" ok " region=" tipo " sin cubrir=" falta " cliente=" pw "x" ph " buffer=" Gfx.w "x" Gfx.h)
+        if (ok && falta = 0)
+            this.Espera("copia completa")
+        else if (A_TickCount - this.tVuelta < 600)
+            SetTimer(this.fTermina, -15)
+        else
+            this.Destapa("sin copia completa")
+    }
+    ; Cuántos píxeles del cliente (sin contar los controles hijos) quedan fuera de lo que se puede pintar
+    static FaltaVer(h, &tipo) {
+        tipo := 0, dc := DllCall("GetDC", "ptr", h, "ptr")
+        if !dc
+            return -1
+        sis := DllCall("CreateRectRgn", "int", 0, "int", 0, "int", 0, "int", 0, "ptr")
+        r := Buffer(16, 0), DllCall("GetClientRect", "ptr", h, "ptr", r), DllCall("MapWindowPoints", "ptr", h, "ptr", 0, "ptr", r, "uint", 2)
+        todo := DllCall("CreateRectRgnIndirect", "ptr", r, "ptr")
+        for c in WinGetControlsHwnd(h)
+            if DllCall("IsWindowVisible", "ptr", c) {
+                q := Buffer(16, 0), DllCall("GetWindowRect", "ptr", c, "ptr", q)
+                hr := DllCall("CreateRectRgnIndirect", "ptr", q, "ptr"), DllCall("CombineRgn", "ptr", todo, "ptr", todo, "ptr", hr, "int", 4), DllCall("DeleteObject", "ptr", hr)
+            }
+        falta := -1
+        if (DllCall("GetRandomRgn", "ptr", dc, "ptr", sis, "int", 4) = 1) {
+            dif := DllCall("CreateRectRgn", "int", 0, "int", 0, "int", 0, "int", 0, "ptr")
+            tipo := DllCall("CombineRgn", "ptr", dif, "ptr", todo, "ptr", sis, "int", 4)
+            b := Buffer(16, 0), DllCall("GetRgnBox", "ptr", dif, "ptr", b)
+            falta := tipo = 1 ? 0 : (NumGet(b, 8, "int") - NumGet(b, 0, "int")) * (NumGet(b, 12, "int") - NumGet(b, 4, "int"))
+            DllCall("DeleteObject", "ptr", dif)
+        }
+        DllCall("DeleteObject", "ptr", sis), DllCall("DeleteObject", "ptr", todo), DllCall("ReleaseDC", "ptr", h, "ptr", dc)
+        return falta
+    }
+    static Espera(motivo) {                                 ; dos cuadros de DWM antes de mostrarla
+        DllCall("GdiFlush")
+        try DllCall("dwmapi\DwmFlush")
+        try DllCall("dwmapi\DwmFlush")
+        this.Destapa(motivo)
+    }
+    static Destapa(motivo := "", *) {
+        if !this.tapaVuelta
+            return
+        this.tapaVuelta := false, this.Cubre(false)
+        SetTimer(this.fDestapa, 0)
+        if this.fTermina
+            SetTimer(this.fTermina, 0)
+        this.Registro("destapada (" motivo ") a los " (A_TickCount - this.tVuelta) " ms")
+    }
+    static Registro(t) {                                    ; para diagnóstico; sin uso normal
+    }
+    ; Plan B: el fondo de la clase de la ventana con el color del tema, en vez del blanco
+    static pincel := 0
+    static PonPincel() {
+        if (!this.planB || !this.hwnd)
+            return
+        c := Tema.P.fondo & 0xFFFFFF, cr := (c & 0xFF) << 16 | c & 0xFF00 | c >> 16
+        nuevo := DllCall("gdi32\CreateSolidBrush", "uint", cr, "ptr")
+        DllCall("SetClassLongPtrW", "ptr", this.hwnd, "int", -10, "ptr", nuevo, "ptr")
+        for c in WinGetControlsHwnd(this.hwnd)              ; el RichEdit borra con el blanco de su clase antes de pintarse oscuro
+            DllCall("SetClassLongPtrW", "ptr", c, "int", -10, "ptr", nuevo, "ptr")
+        if this.pincel
+            DllCall("gdi32\DeleteObject", "ptr", this.pincel)
+        this.pincel := nuevo
+        this.Registro("pincel de fondo " Format("{:06X}", c))
+    }
+    static Presenta(maximizada := false) {
+        h := this.hwnd, antes := A_IsCritical
+        Critical
+        this.abriendo := true, this.copiaCompleta := false
+        try {
+            Tema.Dwm(h, 3, 1), this.Cubre(true)
+            this.Medida(&pw, &ph)
+            if (!maximizada && pw > 0 && ph > 0 && !this.pintando) {
+                this.pintando := true, this.sucio := "todo"
+                try
+                    this.Renderiza(pw, ph)
+                finally
+                    this.pintando := false
+            }
+            if maximizada {
+                ; Conservar el rectángulo normal para restaurar. Dibujar ya al
+                ; tamaño final del área de trabajo mientras sigue cubierta.
+                DllCall("ShowWindow", "ptr", h, "int", 3)
+                if (!DllCall("IsZoomed", "ptr", h) && !DllCall("IsIconic", "ptr", h))
+                    DllCall("ShowWindow", "ptr", h, "int", 3)
+            } else {
+                ; SWP_SHOWWINDOW | NOZORDER | NOMOVE | NOSIZE: se activa todavía tapada,
+                ; así Windows no recalcula el marco (borde blanco) después de destaparla.
+                ; El primer cuadro se copia antes de entregar el foco.
+                if !DllCall("SetWindowPos", "ptr", h, "ptr", 0, "int", 0, "int", 0, "int", 0, "int", 0, "uint", 0x47)
+                    DllCall("ShowWindow", "ptr", h, "int", 5)
+            }
+            this.PresentaYa()
+            try DllCall("dwmapi\DwmFlush")
+        } finally {
+            this.abriendo := false
+            this.Cubre(false), Tema.Dwm(h, 3, !this.animV)
+            Critical(antes)
+        }
+    }
+    static PresentaYa() {
+        ; RDW_INVALIDATE | RDW_NOERASE | RDW_UPDATENOW | RDW_ALLCHILDREN
+        DllCall("RedrawWindow", "ptr", this.hwnd, "ptr", 0, "ptr", 0, "uint", 0x1A1)
+        DllCall("GdiFlush")
+    }
+    static MBorra(w, l, m, h) {
+        if !this.Mia(h)
+            return
+        ; A veces WM_ERASEBKGND se adelanta a WM_WINDOWPOSCHANGED. El DC
+        ; pertenece a Windows y puede cubrir solo una parte del cliente.
+        if (w && (this.abriendo || this.minimizada))
+            this.CopiaPrevia(h, w)
+        return 1
+    }
+    static MPosCambiada(w, l, m, h) {
+        if !this.Mia(h)
+            return
+        if DllCall("IsIconic", "ptr", h)
+            this.minimizada := true, this.copiaCompleta := false
+        else if (this.minimizada || this.abriendo)
+            this.CopiaPrevia(h)
+        ; Sin valor entero para que DefWindowProc envíe WM_SIZE y WM_MOVE.
+    }
+    static CopiaPrevia(h, prestado := 0) {
+        if (this.copiaCompleta || this.pintando || !Gfx.g || Tema.falso || this.escUsada != Gfx.esc)
+            return false
+        if (DllCall("IsIconic", "ptr", h) || !DllCall("IsWindowVisible", "ptr", h))
+            return false
+        this.Medida(&pw, &ph)
+        if (Gfx.w != pw || Gfx.h != ph)
+            return false
+        dc := prestado ? prestado : DllCall("GetDC", "ptr", h, "ptr")
+        if !dc
+            return false
+        try {
+            r := Buffer(16, 0)
+            tipo := DllCall("GetClipBox", "ptr", dc, "ptr", r)
+            if (tipo < 2)
+                return false
+            if !DllCall("BitBlt", "ptr", dc, "int", 0, "int", 0, "int", pw, "int", ph, "ptr", Gfx.hdc, "int", 0, "int", 0, "uint", 0xCC0020)
+                return false
+            DllCall("GdiFlush")
+            this.copiaCompleta := tipo = 2 && !NumGet(r, 0, "int64") && NumGet(r, 8, "int") = pw && NumGet(r, 12, "int") = ph
+            return true
+        } finally {
+            if !prestado
+                DllCall("ReleaseDC", "ptr", h, "ptr", dc)
+        }
     }
     static Estado(n) {                                      ; 6 minimizar · 3 maximizar · 9 restaurar
         this.pop := 0
-        if this.animV
-            this.Titulada(true)
         DllCall("ShowWindow", "ptr", this.hwnd, "int", n)
-        SetTimer(this.fSinTit, -400), this.Refresca()
-        if (n = 6)                                          ; minimizada: no hace falta tener todo en memoria
-            SetTimer(ObjBindMethod(Gfx, "Recorta"), -1500)
-    }
-    static FinTitulo() {
-        if !DllCall("IsIconic", "ptr", this.hwnd)           ; minimizada lo conserva, para animar la vuelta
-            this.Titulada(false), this.AjustaMax(), this.Refresca()
+        if (n != 6)
+            this.Refresca()
     }
     static MSistema(w, l, m, h) {
         if !this.Mia(h)
@@ -6715,7 +6910,7 @@ class App {
         }
         K("azoo", F("Tamaño de la interfaz", "Agranda o achica menús y botones"), ["90 %", "100 %", "110 %", "125 %"], this.Ind(this.zooms, this.escala, 2), ObjBindMethod(this, "PonZoom"))
         K("alet", F("Letra de los menús", "Nítido usa el ClearType de Windows cuando el fondo es liso"), ["Nítido", "Suave"], Gfx.letra = "Suave" ? 2 : 1, ObjBindMethod(this, "PonLetra"))
-        q := F("Animaciones", "Al minimizar, maximizar y pasar el mouse"), this.Llave("aani", xi + wi - 58, q + 20, this.animV, () => this.animV := !this.animV)
+        q := F("Animaciones", "Al minimizar, maximizar y pasar el mouse"), this.Llave("aani", xi + wi - 58, q + 20, this.animV, () => this.AlternaAnim())
         S("Windows")
         q := F("Abrir los .txt con " this.nombre, "Te lleva a Configuración. Windows pide que lo elijas vos"), id := "apre"
         this.Fondo(id, cx, q + 13, 200, 36, 6, P.num), Gfx.Borde(cx, q + 13, 200, 36, 6, P.borde), Gfx.Texto("Abrir Configuración", cx, q + 12, 200, 36, 13.5, P.texto, 1)
