@@ -3431,6 +3431,9 @@ class LenguaEn {
         m["Idioma de los menús y botones"] := "Language of menus and buttons"
         m["Buscar actualizaciones automáticamente"] := "Check for updates automatically"
         m["Material de la ventana"] := "Window material"
+        m["Origen del efecto"] := "Effect source"
+        m["Todos los materiales, menos Sólido, muestran tu fondo desenfocado"] := "All materials except Solid show your blurred wallpaper"
+        m["Automático elige lo mejor para cada material"] := "Automatic chooses the best for each material"
         m["Tono liso, sin transparencia"] := "Plain color, no transparency"
         m["Tono liso: tu Windows no está mostrando la transparencia"] := "Plain color: your Windows is not showing transparency"
         m["Dibujado por el programa con tu fondo de pantalla"] := "Drawn by the app using your wallpaper"
@@ -4022,7 +4025,7 @@ class App {
         f := this.dir "\config.ini"
         L := (k, d) => IniRead(f, "general", k, d)
         this.idioma := L("idioma", ""), Lengua.Pon(this.idioma = "" ? Lengua.Sistema() : this.idioma)   ; vacío: todavía no lo eligió
-        Tema.material := L("material", "Acrílico"), Tema.modo := L("modo", "Sistema"), Tema.acento := L("acento", "Sistema"), Tema.intens := L("intensidad", "Normal"), Tema.tono := L("tono", "") = "Grafito" ? "Grafito" : "Predeterminado"
+        Tema.motor := L("motor", "Automático"), Tema.motor := Tema.motor = "Windows" || Tema.motor = "Fondo de pantalla" ? Tema.motor : "Automático", Tema.material := L("material", "Acrílico"), Tema.modo := L("modo", "Sistema"), Tema.acento := L("acento", "Sistema"), Tema.intens := L("intensidad", "Normal"), Tema.tono := L("tono", "") = "Grafito" ? "Grafito" : "Predeterminado"
         Tema.material := Tema.materiales[this.Ind(Tema.materiales, Tema.material, 3)]
         Tema.LeeVidrio(L)
         if (Tema.acento != "Sistema" && !Tema.colores.Has(Tema.acento))
@@ -4046,7 +4049,7 @@ class App {
         f := this.dir "\config.ini", DirCreate(this.dir)
         if !FileExist(f)
             FileAppend("", f, "UTF-16")
-        d := Map("material", Tema.material, "modo", Tema.modo, "acento", Tema.acento, "intensidad", Tema.intens, "tono", Tema.tono, "letra", Gfx.letra, "siempre", this.fijada, "animaciones", this.animV
+        d := Map("motor", Tema.motor, "material", Tema.material, "modo", Tema.modo, "acento", Tema.acento, "intensidad", Tema.intens, "tono", Tema.tono, "letra", Gfx.letra, "siempre", this.fijada, "animaciones", this.animV
             , "interfaz", this.escala, "fuente", this.fuente, "tamano", this.tamF, "tab", this.tabN, "tabespacios", this.tabEsp, "sangria", this.sangria, "ajuste", this.ajuste
             , "numeros", this.numeros, "estado", this.verEst, "zoom", this.zoomT, "sinpreguntar", this.recordar, "maximizada", this.maxi, "idioma", this.idioma)
         if (!this.maxi && !WinGetMinMax(this.hwnd)) {
@@ -4528,11 +4531,17 @@ class App {
     ; ── Cambios en el texto ────────────────────────────────────────────
     static Cambio(t) {
         t.ver++, t.tirar := false
+        ; Dibuja el texto en el acto, antes de mover el cursor: si no, al mantener una tecla las letras se
+        ; dibujaban tarde y el cursor quedaba delante, en medio de una letra. Además queda fijo mientras escribís.
+        if (t == this.Doc && t.h)
+            DllCall("HideCaret", "ptr", t.h), DllCall("UpdateWindow", "ptr", t.h), DllCall("ShowCaret", "ptr", t.h)
         if t.Rico                                           ; qué parte del principio y del final sigue igual desde la última lectura
             q := t.Sel, t.sA := Min(t.sA, q[1]), t.sB := Min(t.sB, t.Largo() - q[2])
         if !t.mod
             t.mod := true, this.Titular(), this.Refresca()
         n := t.Largo(), d := n - t.largoP, t.largoP := n
+        if (t == this.Doc && t.ruta = "" && t.Titulo())    ; el nombre de la pestaña sigue cada letra, sin esperar a que sueltes la tecla
+            this.Titular(), this.Refresca()
         if (t == this.Doc && Orto.mal.Length)
             Orto.Corre(t, d)
         if (t.md && (t.sin || t.cua.Length || InStr(t.Texto, Rico.M, true)))
@@ -4548,6 +4557,8 @@ class App {
     static CambioSel(t) {
         if !(t == this.Doc)
             return
+        if t.h                                              ; el cursor se movió: primero el texto, después el cursor
+            DllCall("HideCaret", "ptr", t.h), DllCall("UpdateWindow", "ptr", t.h), DllCall("ShowCaret", "ptr", t.h)
         this.RefrescaIds("estado")
         if t.md
             SetTimer(this.fMd, -10)
@@ -6538,6 +6549,9 @@ class App {
         Gfx.Punto(x + (on ? 31 : 11), y + 11, on ? 7 : 6, on ? P.enAcento : P.texto2)
         this.Hit(id, x - 4, y - 6, 50, 34, fn)
     }
+    static PonMotor(i, *) {
+        Tema.motor := this.origenes[i], Tema.falla := false, Papel.clave := "", this.AplicaTema()
+    }
     static PonTema(k, L, i) {
         Tema.%k% := L[i], this.AplicaTema()
     }
@@ -6846,7 +6860,7 @@ class App {
     }
 
     ; ── Ajustes ────────────────────────────────────────────────────────
-    static modos := ["Sistema", "Oscuro", "Claro"], intensidades := ["Más transparente", "Normal", "Más opaco"], zooms := [90, 100, 110, 125], tabs := [2, 4, 8]
+    static modos := ["Sistema", "Oscuro", "Claro"], intensidades := ["Más transparente", "Normal", "Más opaco"], origenes := ["Automático", "Windows", "Fondo de pantalla"], zooms := [90, 100, 110, 125], tabs := [2, 4, 8]
     static VAjus(x, y, w, h) {
         P := Tema.P, an := Min(860, w - 48), xi := x + (w - an) / 2, wi := an
         yy := this.AbreZona("ajus", x, y, w - 2, h - 2)
@@ -6892,6 +6906,7 @@ class App {
         S("Apariencia")
         K("amat", F("Material de la ventana", Tema.material = "Sólido" ? "Tono liso, sin transparencia" : Tema.plano ? (Tema.material = "Acrílico" && Tema.motor = "Automático" && !Tema.SinTransp() ? "Gris acrílico liso, igual que en rustyfiles" : "Tono liso: tu Windows no está mostrando la transparencia") : Tema.falso ? (Papel.Vivo() ? "Vidrio en vivo: se ve lo que hay detrás de la ventana" : "Dibujado por el programa con tu fondo de pantalla") : "Dibujado por Windows"), Tema.materiales, this.Ind(Tema.materiales, Tema.material), ObjBindMethod(this, "PonTema", "material", Tema.materiales))
         K("aton", F("Color de fondo", Tema.opaco && Tema.P.oscuro ? "El de cada material, o el gris azulado del tema graphite de rustyfiles" : "Se nota en el tema oscuro y con el fondo liso"), Tema.tonos, this.Ind(Tema.tonos, Tema.tono), ObjBindMethod(this, "PonTema", "tono", Tema.tonos))
+        K("amot", F("Origen del efecto", Tema.motor = "Fondo de pantalla" ? "Todos los materiales, menos Sólido, muestran tu fondo desenfocado" : "Automático elige lo mejor para cada material"), this.origenes, this.Ind(this.origenes, Tema.motor), ObjBindMethod(this, "PonMotor"))
         K("aint", F("Transparencia", Tema.opaco ? "Con este material no cambia nada: el fondo es liso" : "Cuánto se ve lo que hay detrás"), this.intensidades, this.Ind(this.intensidades, Tema.intens), ObjBindMethod(this, "PonTema", "intens", this.intensidades))
         if (Tema.material = "HyperGlass" && !Tema.plano) {   ; HyperGlass: los mismos ajustes que rustyfiles
             K("avmo", F("Motor del vidrio", Tema.vidrioWin ? Tema.porque : "Propio: todos los ajustes, quieto al arrastrar"), ["Windows", "Propio"], Tema.vidrioWin ? 1 : 2, (i) => this.PonVidrio("vidrioWin", i = 1))
