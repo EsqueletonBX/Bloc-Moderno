@@ -3886,7 +3886,7 @@ class App {
         for par in [[0x0F, "MPinta"], [0x14, "MBorra"], [0x83, "MCalcula"], [0x84, "MZona"], [0x86, "MActivaNC"], [0x24, "MLimites"], [0x46, "MUbica"], [0x47, "MPosCambiada"], [0x85, "MSinMarco"], [0xAE, "MSinMarco"], [0xAF, "MSinMarco"], [0x112, "MSistema"], [0x03, "MMovida"], [0x05, "MTam"], [0x06, "MActiva"]
             , [0x200, "MMueve"], [0x2A3, "MSale"], [0x2A2, "MSale"], [0x201, "MBaja"], [0x203, "MBaja"], [0x202, "MSube"], [0x204, "MDer"], [0x205, "MDerSube"], [0x207, "MMedio"], [0x20A, "MRueda"], [0x20E, "MRuedaH"]
             , [0xA0, "MNcMueve"], [0xA1, "MNcBaja"], [0xA2, "MNcSube"], [0xA3, "MNcBaja"], [0x100, "MTecla"], [0x104, "MTecla"], [0x102, "MLetra"], [0x07, "MFoco"], [0x111, "MOrden"]
-            , [0x20, "MCursor"], [0x2E0, "MDpi"], [0x1A, "MCambio"], [0x215, "MSuelta"]]
+            , [0x20, "MCursor"], [0x0C, "MSinRepinte"], [0x80, "MSinRepinte"], [0x2E0, "MDpi"], [0x1A, "MCambio"], [0x215, "MSuelta"]]
             OnMessage(par[1], ObjBindMethod(this, par[2]), 3)
         this.Cubre(true)                                     ; antes del primer cálculo y del material
         this.gui.OnEvent("Close", (*) => (this.Cierra(), 1)), this.gui.OnEvent("DropFiles", (g, c, L, *) => this.AbreVarios(L))
@@ -5285,9 +5285,18 @@ class App {
         return p[2] < 42 && !q && !this.conc ? 2 : 1
     }
     static MActivaNC(w, l, m, h) {                          ; el material no se apaga al perder el foco
-        if this.Mia(h)
-            return DllCall("DefWindowProcW", "ptr", h, "uint", 0x86, "ptr", 1, "ptr", -1, "ptr")
-    }                                                       ; el -1 evita que Windows dibuje su marco clásico (parpadeo blanco)
+        if !this.Mia(h)
+            return
+        ; Al recuperar el foco, Windows aprovecha este aviso para dibujar su barra de título
+        ; clásica encima. Se responde con la ventana "oculta" para él, así no dibuja nada.
+        e := DllCall("GetWindowLongPtrW", "ptr", h, "int", -16, "ptr")
+        if (e & 0x10000000)
+            DllCall("SetWindowLongPtrW", "ptr", h, "int", -16, "ptr", e & ~0x10000000)
+        r := DllCall("DefWindowProcW", "ptr", h, "uint", 0x86, "ptr", 1, "ptr", -1, "ptr")
+        if (e & 0x10000000)
+            DllCall("SetWindowLongPtrW", "ptr", h, "int", -16, "ptr", e)
+        return r
+    }
     static MSinMarco(w, l, m, h) {
         if this.Mia(h)
             return 0
@@ -5430,8 +5439,23 @@ class App {
             this.Ayuda(0), SetTimer(this.fAyuda, this.ayudas.Has(id) ? -600 : 0), ant := this.sobre, this.sobre := id, this.RefrescaIds(ant, id, "tab" SubStr(ant, 5), "tab" SubStr(id, 5), InStr(ant id, "rej.") ? "pop.caja" : "")
     }
     static MSale(w, l, m, h) {
-        if (this.Mia(h) && !this.arrastre)
+        if !this.Mia(h)
+            return
+        if !this.arrastre
             this.PonSobre(0)
+        if (m = 0x2A2)                                      ; al salir del botón, Windows repintaba el marco clásico
+            return 0
+    }
+    ; Con la barra de título siempre puesta, cambiar el título o el ícono hace que Windows
+    ; repinte su marco clásico encima de la ventana. Se hace con la ventana "oculta" para él.
+    static MSinRepinte(w, l, m, h) {
+        if (!this.Mia(h) || !DllCall("IsWindowVisible", "ptr", h))
+            return
+        e := DllCall("GetWindowLongPtrW", "ptr", h, "int", -16, "ptr")
+        DllCall("SetWindowLongPtrW", "ptr", h, "int", -16, "ptr", e & ~0x10000000)
+        r := DllCall("DefWindowProcW", "ptr", h, "uint", m, "ptr", w, "ptr", l, "ptr")
+        DllCall("SetWindowLongPtrW", "ptr", h, "int", -16, "ptr", e)
+        return r
     }
     static MBaja(w, l, m, h) {
         if !this.Mia(h) {
@@ -5547,6 +5571,8 @@ class App {
         n := w = 9 ? "w.max" : ""
         if (n != this.sobre)
             ant := this.sobre, this.sobre := n, this.gMouse := 0, this.RefrescaIds(ant, n)
+        if (w = 9)                                          ; si Windows lo procesa, dibuja el botón clásico encima
+            return 0
     }
     static MNcBaja(w, l, m, h) {
         if !this.Mia(h)
