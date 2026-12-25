@@ -15,12 +15,12 @@ Pestañas, formato, tablas y versiones anteriores, con la rapidez de un bloc de 
 - **Lo que no guardaste, vuelve.** Hace una copia cada pocos segundos. Si se corta la luz, al abrirlo está todo como lo dejaste.
 - **Formato y tablas.** Títulos, negrita, listas, enlaces y tablas de verdad: el texto largo baja de renglón adentro de la celda. Se guarda como Markdown, así lo abre cualquier editor.
 - **Versiones anteriores.** Conserva las últimas 20 versiones de cada archivo, para volver atrás.
-- **Buscar y reemplazar.** Con mayúsculas, palabra completa y expresiones regulares.
-- **Escribir mejor.** Usa el corrector de tu Windows y puede leer el texto en voz alta.
+- **Buscar y reemplazar.** Con mayúsculas, palabra completa y expresiones regulares, en una nota o en todas las pestañas a la vez.
+- **Escribir mejor.** Usa el corrector de tu Windows, que cambia solo de idioma según el texto, y puede leer el texto en voz alta.
 - **Un ícono para cada archivo.** Los txt, ini, json, csv y otros tipos se distinguen de un vistazo.
-- **Herramientas de escritura.** Un lápiz para reescribir, resumir o cambiar el tono de un texto. Se abre en Copilot o ChatGPT, en tu navegador, y se puede apagar.
+- **Herramientas de escritura.** Un lápiz para resumir, acortar, corregir, reescribir, alargar o cambiar el tono de un texto, adentro del Bloc. Usa una IA gratis que no pide cuenta ni clave. Si no responde, resumir, acortar y corregir funcionan sin internet. Con una clave gratis de Google Gemini, que es opcional, va más rápido. Se puede apagar.
 - **Plantillas.** Empezá una nota desde una lista de compras, de tareas, un acta de reunión o un diario. También podés guardar las tuyas.
-- **Vista previa e impresión.** Mirá las hojas antes de imprimir y elegí papel, orientación, márgenes y si va el nombre o el número de página.
+- **Vista previa e impresión.** Mirá las hojas antes de imprimir, con zoom, y elegí papel, orientación, márgenes y si va el nombre o el número de página.
 
 ![Buscar y reemplazar en un archivo de código, con números de línea](img/bloc2.webp)
 
@@ -31,7 +31,7 @@ Buscador con reemplazo y números de línea, para cuando el texto es código o c
 Las capturas están en tema oscuro con el color celeste, pero cada uno lo deja a su gusto. Ajustes se abre con el botón de arriba a la derecha.
 
 - **Texto.** Letra y tamaño, ajuste de línea, números de línea, barra de estado, ancho de la tabulación, Tab con espacios y mantener la sangría.
-- **Escritura.** La barra de formato, el corrector ortográfico y su idioma, la autocorrección y las herramientas de escritura, con Copilot o ChatGPT.
+- **Escritura.** La barra de formato, el corrector ortográfico y su idioma (o automático, según el texto), la autocorrección, las herramientas de escritura, la clave opcional de Gemini y si, cuando la IA no responde, se abre Copilot o ChatGPT.
 - **Archivos.** Guardado automático, versiones anteriores, archivos recientes, si se abren en una pestaña o en una ventana nueva, y cerrar sin preguntar.
 - **Impresión.** El nombre del archivo arriba y el número de página abajo. El papel, la orientación y los márgenes, en Archivo → Configurar página.
 - **Apariencia.** Tema oscuro, claro o el de Windows. Color de acento: el de Windows o uno de los siete que trae (celeste, menta, violeta, rosa, naranja, rojo y amarillo). Material de la ventana: Mica, Mica Alt, Acrílico, Sólido o HyperGlass, con su transparencia, el color de fondo y el origen del efecto.
@@ -57,6 +57,10 @@ Clic derecho en un archivo .txt, «Abrir con», «Elegir otra aplicación», Blo
 
 Cerrá sesión en Windows y volvé a entrar. Hace falta una sola vez, porque Windows guarda los íconos viejos en memoria.
 
+**¿Necesito una cuenta o una clave para el lápiz?**
+
+No. Sin nada, usa una IA gratis que acepta un pedido cada 15 segundos más o menos. Si querés que sea más rápido, podés poner una clave gratis de Google Gemini: en el lápiz, «Más rápido con Gemini (opcional)», después «Conseguir una clave», entrás con tu cuenta de Google, tocás «Create API key», la copiás y la pegás en el Bloc. No pide tarjeta y nunca cobra sola: tiene un límite por día que se renueva solo.
+
 **¿Necesito instalar AutoHotkey?**
 
 No. Los programas están hechos con AutoHotkey 2.0.35 y compilados a .exe, así que funcionan solos.
@@ -71,7 +75,7 @@ Cada vez que los abrís se fijan si hay una versión nueva y te avisan. La insta
 
 **¿Qué datos envían?**
 
-Ninguno tuyo. Solo se conectan para ver si hay una versión nueva y, en la calculadora, para traer las cotizaciones. En el Bloc Moderno, si usás las herramientas de escritura, el texto que elegís se abre en Copilot o ChatGPT, en tu navegador. Eso pasa solo cuando lo pedís.
+Ninguno tuyo. Solo se conectan para ver si hay una versión nueva y, en la calculadora, para traer las cotizaciones. En el Bloc Moderno, si usás el lápiz de las herramientas de escritura, el texto que elegís se manda a una IA gratis (Pollinations) o, si pusiste tu clave, a Google Gemini. Si no responden, se abre en Copilot o ChatGPT, en tu navegador. Eso pasa solo cuando lo pedís, y en el plan gratis esos servicios pueden usar el texto para mejorar sus modelos.
 
 **¿Cuánta memoria usan?**
 
