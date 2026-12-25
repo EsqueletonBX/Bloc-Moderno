@@ -2,8 +2,8 @@
 ;@Ahk2Exe-SetProductName Bloc Moderno
 ;@Ahk2Exe-SetCompanyName EsqueletonBX
 ;@Ahk2Exe-SetCopyright © 2026 EsqueletonBX
-;@Ahk2Exe-SetFileVersion 1.6.0
-;@Ahk2Exe-SetProductVersion 1.6.0
+;@Ahk2Exe-SetFileVersion 1.8.0
+;@Ahk2Exe-SetProductVersion 1.8.0
 ;@Ahk2Exe-SetOrigFilename BlocModerno.exe
 
 #Requires AutoHotkey v2.0
@@ -257,6 +257,10 @@ class Gfx {
         "tabla", "R 3 4 18 16 2|P 3 10 21 10|P 12 4 12 20",
         "limpia", "P 4 5 15 5|P 9.5 5 9.5 18|P 14.5 13.5 20.5 19.5|P 20.5 13.5 14.5 19.5",
         "lupa", "C 10.5 10.5 6.5|P 15.5 15.5 21 21",
+        "lapiz", "P 4 20 5 15.5 15 5.5 18.5 9 8.5 19 4 20|P 13 7.5 16.5 11|P 19 13.5 19 18.5|P 16.5 16 21.5 16",
+        "izq", "P 14.5 6 8.5 12 14.5 18",
+        "der", "P 9.5 6 15.5 12 9.5 18",
+        "pestanas", "R 3 6 14 13 2|P 7 6 7 4 21 4 21 15 17 15",
         "ajuste", "P 3 5 21 5|P 3 19 9 19|P 3 12 17 12 19.5 12.8 20.5 15.5 19.5 18.2 17 19 13 19|P 15.5 16.5 13 19 15.5 21.5")
     static Icono(n, x, y, tam, c, t := 1.6) {
         if this.Fuera(x, y, tam, tam)
@@ -414,7 +418,9 @@ class Tema {
     ; el material solo va detrás de la barra de arriba y la de estado: así el texto siempre tiene fondo firme
     static Margen(h) {
         mg := Buffer(16, 0)
-        if this.entera
+        if (this.entera && App.vista = "ajus")                ; en Ajustes no hay texto: el vidrio de Windows ocupa toda la ventana
+            NumPut("int", -1, "int", -1, "int", -1, "int", -1, mg)
+        else if this.entera
             NumPut("int", Round(78 * Gfx.esc), "int", App.verEst ? Round(28 * Gfx.esc) : 0, mg, 8)
         else
             NumPut("int", 1, mg, 8)
@@ -855,7 +861,7 @@ class Hoja {
         this.id := ++Hoja.sig, this.nom := nom, this.ruta := "", this.cod := "UTF-8", this.eol := "CRLF", this.md := md
         this.mod := false, this.guardado := "", this.ver := 0, this.txtVer := -1, this.txt := "", this.minVer := -1
         this.fecha := "", this.peso := 0, this.bin := false, this.borr := false, this.tirar := false, this.lin := {ver: -1, cp: 0, n: 0}
-        this.sin := App.simbolos, this.asp := 0, this.orig := Map(), this.pend := false, this.cua := [], this.finT := false, this.origT := Map(), this.tit := nom, this.cl := 0, this.todo := true, this.sA := 0, this.sB := 0, this.estT := "", this.estA := [-1, -1], this.largoP := 0, this.Crea()
+        this.sin := App.simbolos, this.asp := 0, this.orig := Map(), this.pend := false, this.cua := [], this.hayT := false, this.finT := false, this.origT := Map(), this.tit := nom, this.cl := 0, this.todo := true, this.sA := 0, this.sB := 0, this.estT := "", this.estA := [-1, -1], this.largoP := 0, this.lnK := "", this.lnN := 0, this.lnT := 0, this.Crea()
     }
     Crea() {
         this.gc := App.gui.Add("Custom", "ClassRICHEDIT50W x0 y0 w" Max(200, Round(App.zw * Gfx.esc)) " h" Max(100, Round(App.zh * Gfx.esc)) " Hidden -Tabstop -Border -E0x200 +0x40000000 +0x11C4")   ; varias líneas, sin barra propia, conserva la selección
@@ -887,6 +893,16 @@ class Hoja {
         DllCall("ShowWindow", "ptr", v, "int", 0), DllCall("DestroyWindow", "ptr", v)
     }
     S(m, w := 0, l := 0) => DllCall("SendMessageW", "ptr", this.h, "uint", m, "ptr", w, "ptr", l, "ptr")
+    ; cantidad de renglones, guardada: en un archivo grande con ajuste de línea, preguntarla obliga al
+    ; editor a acomodar todo el texto, y se preguntaba muchas veces por segundo al desplazarse
+    Lineas() {
+        k := this.ver "|" App.zw "|" App.zoomT "|" App.ajuste
+        if (k != this.lnK || A_TickCount - this.lnT > 2000) {
+            Diag.Mide("cantidad de renglones", (*) => this.lnN := this.S(0xBA))
+            this.lnK := k, this.lnT := A_TickCount
+        }
+        return this.lnN
+    }
     ; ── Aspecto ──
     Viste() {
         re := this.Rico && this.asp && this.Largo() ? this.Origen() : "", q := re = "" ? 0 : this.Sel
@@ -917,8 +933,7 @@ class Hoja {
     Texto {
         get {
             if (this.txtVer != this.ver) {
-                n := this.Largo(), b := Buffer(n * 2 + 4, 0), g := Buffer(32, 0), NumPut("uint", b.Size, "uint", 0, "uint", 1200, g)
-                n := this.S(0x45E, g.Ptr, b.Ptr), this.txt := StrGet(b, n, "UTF-16"), this.txtVer := this.ver
+                this.txt := this.Crudo(), this.txtVer := this.ver, this.hayT := InStr(this.txt, Rico.FA, true) > 0
             }
             return this.txt
         }
@@ -930,9 +945,32 @@ class Hoja {
             return this.minT
         }
     }
+    ; el texto tal cual lo guarda el editor: las tablas con sus marcas, así cada posición coincide
+    Crudo() {
+        n := this.Largo(), b := Buffer(n * 2 + 4, 0), g := Buffer(32, 0), NumPut("uint", b.Size, "uint", 4, "uint", 1200, g)
+        n := this.S(0x45E, g.Ptr, b.Ptr)
+        return StrGet(b, n, "UTF-16")
+    }
+    RangoTom(a, b) {
+        ComCall(24, this.tom, "int", a, "int", b, "ptr*", &rg := 0), ComCall(7, rg, "ptr*", &bs := 0)
+        s := bs ? StrGet(bs, DllCall("OleAut32\SysStringLen", "ptr", bs, "uint"), "UTF-16") : ""
+        DllCall("OleAut32\SysFreeString", "ptr", bs), ObjRelease(rg)
+        return s
+    }
     Rango(a, b) {
         if (b <= a)
             return ""
+        if this.hayT {                                      ; con tablas, el pedido común cambia las marcas y corre las posiciones
+            if (Rico.crudo = -1 && this.tom) {
+                x := this.Crudo()
+                try Rico.crudo := this.RangoTom(0, StrLen(x)) == x ? 1 : 0
+                catch
+                    Rico.crudo := 0
+            }
+            if (Rico.crudo = 1 && this.tom)
+                return this.RangoTom(a, Min(b, this.Largo()))
+            return SubStr(this.Crudo(), a + 1, b - a)
+        }
         bu := Buffer((b - a) * 2 + 4, 0), g := Buffer(16, 0), NumPut("int", a, "int", b, "ptr", bu.Ptr, g)
         n := this.S(0x44B, 0, g.Ptr)
         return StrGet(bu, n, "UTF-16")
@@ -1012,7 +1050,7 @@ class Hoja {
         if (q.ver != this.ver)
             q := {ver: this.ver, cp: 0, n: 0}
         if (cp != q.cp) {
-            StrReplace(this.Rango(Min(cp, q.cp), Max(cp, q.cp)), "`r", "", , &n)
+            x := this.Rango(Min(cp, q.cp), Max(cp, q.cp)), StrReplace(x, "`r", "", , &n), StrReplace(x, Rico.FA, "", , &n2), n -= n2   ; cada fila de tabla cuenta como un renglón
             q := {ver: this.ver, cp: cp, n: cp > q.cp ? q.n + n : q.n - n}
         }
         this.lin := q
@@ -1277,8 +1315,8 @@ class Md {
         try fn()
         finally {
             t.S(0x437, 0, q.Ptr), t.S(0x4DE, 0, p.Ptr), t.Deshacer(true), t.S(0xB9, mo), t.S(0x445, 0, m)
-            t.Dibujo(true)
-            DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 1), Critical(cr ? cr : "Off")
+            t.Dibujo(true)                                  ; se dibuja en el acto, para que no quede un instante vacío
+            DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 1), DllCall("UpdateWindow", "ptr", t.h), Critical(cr ? cr : "Off")
         }
     }
     static Igual(&x, &y, m, izq) {                          ; cuántos caracteres coinciden desde el principio o desde el final
@@ -1589,6 +1627,207 @@ class Md {
     }
 }
 
+; ══════════════════════════ DIAGNÓSTICO (solo en la versión de prueba) ═══════════════
+; anota cuánto tarda cada parte al desplazarse y lo escribe en el Escritorio, en «Bloc-tiempos.txt»
+class Diag {
+    static on := false, d := Map(), t0 := 0
+    static Mide(k, fn) {
+        if !this.on
+            return fn()
+        DllCall("QueryPerformanceCounter", "int64*", &a := 0), r := fn(), DllCall("QueryPerformanceCounter", "int64*", &b := 0)
+        this.Anota(k, a, b)
+        return r
+    }
+    static Ini() => (this.on ? (DllCall("QueryPerformanceCounter", "int64*", &a := 0), a) : 0)
+    static Fin(k, a) {
+        if !this.on
+            return
+        DllCall("QueryPerformanceCounter", "int64*", &b := 0), this.Anota(k, a, b)
+    }
+    static Anota(k, a, b) {
+        static f := 0
+        if !f
+            DllCall("QueryPerformanceFrequency", "int64*", &f), SetTimer(ObjBindMethod(this, "Escribe"), 3000)
+        ms := (b - a) * 1000 / f, q := this.d.Get(k, 0)
+        if !q
+            q := this.d[k] := {n: 0, tot: 0, max: 0}
+        q.n++, q.tot += ms, q.max := Max(q.max, ms)
+    }
+    static Escribe() {
+        r := "Bloc Moderno · tiempos (ms) · " FormatTime(, "HH:mm:ss") "`r`n`r`n"
+        for k, q in this.d
+            r .= Format("{:-28} veces {:6}   promedio {:7.2f}   máximo {:8.2f}   total {:9.1f}`r`n", k, q.n, q.tot / q.n, q.max, q.tot)
+        try FileOpen(A_Desktop "\Bloc-tiempos.txt", "w", "UTF-8").Write(r)
+    }
+}
+; ══════════════════════════ HERRAMIENTAS DE ESCRITURA SIN INTERNET ════════════════════
+class Escribe {
+    static vacias := "|a|al|algo|ante|antes|aquí|así|aun|aunque|bien|cada|como|con|contra|cual|cuando|de|del|desde|donde|dos|el|ella|ellas|ellos|en|entre|era|es|esa|ese|eso|esta|está|este|esto|estos|fue|ha|hace|hacer|han|hasta|hay|la|las|le|les|lo|los|más|me|mi|mis|mucho|muy|nada|ni|no|nos|o|otra|otro|para|pero|poco|por|porque|que|qué|se|sea|ser|si|sí|sin|sobre|son|su|sus|también|tan|te|tiene|todo|todos|tu|un|una|uno|unos|va|ya|yo|the|and|for|that|this|with|was|are|you|have|from|but|not|they|his|her|she|its|our|their|will|would|there|what|which|when|been|were|into|than|then|them|also|just|about|"
+    static Oraciones(s) {                                   ; corta en oraciones, sin perder los saltos de párrafo
+        L := [], p := 1
+        while RegExMatch(s, "s)\S.*?(?:[.!?…]+(?=\s|$)|\n|$)", &m, p) {
+            if (m.Len = 0)
+                break
+            L.Push(Trim(m[0], " `t`n")), p := m.Pos + m.Len
+        }
+        return L
+    }
+    static Palabras(o) {
+        r := []
+        p := 1
+        while RegExMatch(o, "[\p{L}\p{N}]{3,}", &m, p)
+            w := StrLower(m[0]), p := m.Pos + m.Len, InStr(this.vacias, "|" w "|") ? 0 : r.Push(w)
+        return r
+    }
+    ; resumen por extracción: se quedan las oraciones con las palabras que más se repiten en el texto
+    static Resume(s) {
+        L := []
+        for o in this.Oraciones(s)
+            if (o != "" && RegExMatch(o, "\p{L}"))
+                L.Push(o)
+        if (L.Length < 4)
+            return ""
+        f := Map()
+        for o in L
+            for w in this.Palabras(o)
+                f[w] := f.Get(w, 0) + 1
+        pu := []
+        for o in L {
+            ws := this.Palabras(o), t := 0
+            for w in ws
+                t += f[w]
+            pu.Push([ws.Length ? t / Sqrt(ws.Length) + (A_Index = 1 ? 0.5 : 0) : 0, A_Index])
+        }
+        n := Max(2, Min(7, Round(L.Length * 0.3)))
+        orden := pu.Clone(), ya := Map()                    ; las n de más puntaje
+        loop n {
+            m := 0
+            for x in orden
+                if (!ya.Has(x[2]) && (!m || x[1] > m[1]))
+                    m := x
+            if m
+                ya[m[2]] := 1
+        }
+        r := ""
+        for o in L
+            if ya.Has(A_Index)
+                r .= (r = "" ? "" : " ") o
+        return this.Puntua(r)
+    }
+    static relleno := ["la verdad es que", "en realidad", "básicamente", "basicamente", "o sea", "digamos", "de alguna manera", "por así decirlo", "en cierto modo", "un poco", "realmente", "simplemente", "literalmente", "obviamente", "claramente", "sinceramente", "actually", "basically", "literally", "really", "just", "kind of", "sort of", "you know", "I mean"]
+    static Acorta(s) {                                      ; línea por línea, así quedan los párrafos
+        o := ""
+        for l in StrSplit(s, "`n")
+            o .= (A_Index = 1 ? "" : "`n") this.Acorta1(l)
+        return o
+    }
+    static Acorta1(s) {
+        r := this.Puntua(s)
+        for x in this.relleno                               ; muletillas, con la coma que las acompaña
+            r := RegExReplace(r, "i)(?<![\p{L}])" x "(?![\p{L}]),?\s*", "")
+        r := RegExReplace(r, "i)\b(\p{L}+)(\s+\1\b)+", "$1")           ; palabras repetidas seguidas
+        o := "", ant := ""                                  ; oraciones repetidas
+        for x in this.Oraciones(r)
+            if (StrLower(x) != StrLower(ant))
+                o .= (o = "" ? "" : " ") x, ant := x
+        return this.Puntua(RegExMatch(s, "^\s+", &m) ? m[0] o : o)
+    }
+    ; corrige lo que el corrector de Windows tiene claro, y la puntuación
+    static Corrige(s) {
+        r := s
+        if (Orto.estado = 1 || Orto.Init()) {
+            L := Orto.Revisa(r), i := L.Length
+            while i > 0 {                                   ; de atrás para adelante, así no se corren las posiciones
+                e := L[i--], w := SubStr(r, e.a + 1, e.n), por := e.acc = 2 ? e.por : ""
+                if (por = "" && e.acc = 1 && (sg := Orto.Sugiere(w)).Length && this.Pelada(sg[1]) = this.Pelada(w))
+                    por := sg[1]                            ; solo si cambia tildes o mayúsculas
+                if (por != "")
+                    r := SubStr(r, 1, e.a) por SubStr(r, e.a + e.n + 1)
+            }
+        }
+        return this.Puntua(RegExReplace(r, "i)\b(\p{L}{2,})(\s+\1\b)+", "$1"))   ; y palabras repetidas seguidas
+    }
+    static Puntua(r) {
+        r := RegExReplace(r, "(?<=\S)[ \t]{2,}(?=\S)", " ")   ; espacios dobles (no la sangría)
+        r := RegExReplace(r, " +([,.;:!?])", "$1")             ; sin espacio antes de la puntuación
+        r := RegExReplace(r, "([,;:])(?=[\p{L}])", "$1 ")      ; y con espacio después de la coma
+        r := RegExReplace(r, "(\p{Ll}{2})([.!?])(?=\p{Lu}\p{Ll})", "$1$2 ")   ; «palabra.Otra» → «palabra. Otra» (no toca 3.5 ni nota.txt)
+        return RegExReplace(r, "(^\s*|[.!?]\s+|\n\s*)(\p{Ll})", "$1$U2")   ; mayúscula al empezar cada oración
+    }
+    static Pelada(w) {                                      ; sin tildes ni mayúsculas
+        b := Buffer(StrLen(w) * 8 + 8), n := DllCall("NormalizeString", "int", 2, "wstr", w, "int", -1, "ptr", b, "int", StrLen(w) * 4 + 4)
+        return StrLower(RegExReplace(n > 0 ? StrGet(b) : w, "\p{Mn}"))
+    }
+    ; ── JSON lo justo para hablar con Gemini ──
+    static Json(s) {
+        o := '"'
+        loop parse s {
+            c := Ord(A_LoopField)
+            o .= c = 34 ? '\"' : c = 92 ? "\\" : c = 10 ? "\n" : c = 13 ? "" : c = 9 ? "\t" : c < 32 ? Format("\u{:04x}", c) : A_LoopField
+        }
+        return o '"'
+    }
+    static Lee(s, &p) {                                     ; lee un texto JSON que empieza en p (después de la comilla)
+        o := ""
+        while (p <= StrLen(s)) {
+            c := SubStr(s, p, 1), p++
+            if (c = '"')
+                return o
+            if (c != "\") {
+                o .= c
+                continue
+            }
+            d := SubStr(s, p, 1), p++
+            switch d, true {
+                case "n": o .= "`n"
+                case "t": o .= "`t"
+                case "r": o .= ""
+                case "b", "f": o .= ""
+                case "u": o .= Chr(Integer("0x" SubStr(s, p, 4))), p += 4
+                default: o .= d
+            }
+        }
+        return o
+    }
+    static Textos(s) {                                      ; junta todos los "text" de la respuesta
+        r := "", p := 1
+        while (i := RegExMatch(s, '"text"\s*:\s*"', &m, p))
+            p := i + m.Len, r .= this.Lee(s, &p)
+        return r
+    }
+    static Campo(s, k) => RegExMatch(s, '"' k '"\s*:\s*"', &m) ? (p := m.Pos + m.Len, this.Lee(s, &p)) : ""
+    static Utf8(arr) {                                      ; el cuerpo de la respuesta, de bytes a texto
+        try {
+            n := arr.MaxIndex() + 1, pd := NumGet(ComObjValue(arr) + 8 + A_PtrSize, "ptr")
+            return StrGet(pd, n, "UTF-8")
+        }
+        return ""
+    }
+}
+; la clave se guarda cifrada con la cuenta de Windows: otro usuario u otra PC no la pueden leer
+class Cripto {
+    static Guarda(s) {
+        b := Buffer(StrPut(s, "UTF-8") - 1), StrPut(s, b, "UTF-8"), en := Buffer(16, 0), sa := Buffer(16, 0)
+        NumPut("uint", b.Size, en), NumPut("ptr", b.Ptr, en, 8)
+        if !DllCall("crypt32\CryptProtectData", "ptr", en, "ptr", 0, "ptr", 0, "ptr", 0, "ptr", 0, "uint", 1, "ptr", sa)
+            throw Error("No se pudo cifrar")
+        n := NumGet(sa, "uint"), d := NumGet(sa, 8, "ptr"), DllCall("crypt32\CryptBinaryToStringW", "ptr", d, "uint", n, "uint", 0x40000001, "ptr", 0, "uint*", &k := 0)
+        o := Buffer(k * 2), DllCall("crypt32\CryptBinaryToStringW", "ptr", d, "uint", n, "uint", 0x40000001, "ptr", o, "uint*", &k), DllCall("LocalFree", "ptr", d)
+        return StrGet(o)
+    }
+    static Abre(e) {
+        try {
+            DllCall("crypt32\CryptStringToBinaryW", "wstr", e, "uint", 0, "uint", 1, "ptr", 0, "uint*", &n := 0, "ptr", 0, "ptr", 0)
+            b := Buffer(n), DllCall("crypt32\CryptStringToBinaryW", "wstr", e, "uint", 0, "uint", 1, "ptr", b, "uint*", &n, "ptr", 0, "ptr", 0)
+            en := Buffer(16, 0), sa := Buffer(16, 0), NumPut("uint", n, en), NumPut("ptr", b.Ptr, en, 8)
+            if !DllCall("crypt32\CryptUnprotectData", "ptr", en, "ptr", 0, "ptr", 0, "ptr", 0, "ptr", 0, "uint", 1, "ptr", sa)
+                return ""
+            r := StrGet(NumGet(sa, 8, "ptr"), NumGet(sa, "uint"), "UTF-8"), DllCall("LocalFree", "ptr", NumGet(sa, 8, "ptr"))
+            return r
+        }
+        return ""
+    }
+}
 ; ══════════════════════════ ORTOGRAFÍA ════════════════════════════════
 ; Usa el corrector que ya trae Windows (el mismo diccionario que otros programas)
 class Orto {
@@ -1605,7 +1844,7 @@ class Orto {
                         k := x
             if (k = "")
                 return false
-            ComCall(5, this.fab, "wstr", k, "ptr*", &p := 0), this.ch := ComValue(13, p), this.idioma := k, this.estado := 1
+            ComCall(5, this.fab, "wstr", k, "ptr*", &p := 0), this.ch := ComValue(13, p), this.idioma := k, this.estado := 1, this.chs := Map(SubStr(k, 1, 2), {ch: this.ch, k: k})
         }
         return this.estado = 1
     }
@@ -1621,6 +1860,44 @@ class Orto {
             r.Push(StrGet(s, "UTF-16")), DllCall("ole32\CoTaskMemFree", "ptr", s)
         ObjRelease(e)
         return r
+    }
+    ; «Automático»: si el texto está en otro idioma que tenga diccionario en Windows, se revisa con ese
+    static chs := Map()
+    static pals := Map("es", "|el|la|los|las|de|del|que|y|en|un|una|es|por|con|para|no|se|lo|como|pero|más|muy|sí|también|está|son|hay|fue|este|esta|cuando|porque|todo|nada|sin|sobre|",
+        "en", "|the|and|of|to|is|in|it|that|was|for|with|on|as|but|not|this|are|be|have|you|at|by|from|will|its|has|all|they|what|which|",
+        "pt", "|o|os|as|do|da|dos|das|não|em|um|uma|é|com|para|mais|mas|como|isso|ele|ela|está|são|foi|tem|também|muito|",
+        "fr", "|le|les|des|du|et|est|une|un|pas|que|pour|dans|qui|sur|avec|ce|cette|mais|plus|sont|été|nous|vous|ils|",
+        "it", "|il|gli|della|di|che|e|non|per|con|una|uno|sono|questo|questa|anche|più|ma|come|nel|alla|",
+        "de", "|der|die|das|und|ist|nicht|ein|eine|mit|auf|für|ich|sie|es|von|zu|den|dem|auch|wie|aber|")
+    static AutoIdioma(tx) {
+        if (App.idiomaO != "" || this.estado != 1)
+            return
+        cu := Map(), p := 1, n := 0
+        while (n < 400 && RegExMatch(tx, "\p{L}+", &m, p)) {
+            w := "|" StrLower(m[0]) "|", p := m.Pos + m.Len, n++
+            for l, lista in this.pals
+                if InStr(lista, w)
+                    cu[l] := cu.Get(l, 0) + 1
+        }
+        mej := "", a := 0, b := 0
+        for l, c in cu
+            if (c > a)
+                b := a, a := c, mej := l
+            else if (c > b)
+                b := c
+        if (mej = "" || a < 4 || a < b * 1.5 || SubStr(this.idioma, 1, 2) = mej)
+            return
+        if !this.chs.Has(mej) {
+            k := "", bu := Buffer(170, 0), DllCall("GetUserDefaultLocaleName", "ptr", bu, "int", 85), reg := SubStr(StrGet(bu), 4)
+            for x in this.Idiomas()                         ; mismo país que Windows si está, si no el primero de ese idioma
+                if (SubStr(x, 1, 2) = mej && (k = "" || SubStr(x, 4) = reg))
+                    k := x
+            this.chs[mej] := 0
+            if (k != "")
+                try ComCall(5, this.fab, "wstr", k, "ptr*", &q := 0), this.chs[mej] := {ch: ComValue(13, q), k: k}
+        }
+        if (o := this.chs[mej])
+            this.ch := o.ch, this.idioma := o.k
     }
     static Activa => App.orto && (this.estado || this.Init()) && this.estado = 1
     ; devuelve [{a, n, acc, por}]. acc 2: Windows está seguro de la corrección «por»
@@ -1652,24 +1929,32 @@ class Orto {
     }
     static Sirve(t) => t.md || t.ruta = "" || RegExMatch(t.ruta, "i)\.(txt|md|markdown)$")   ; en código marcaría todo
     ; revisa solo lo que se está viendo
-    static Mira(ya := false) {
-        t := App.Doc, ant := this.mal.Length, this.mal := []
+    static Mira(ya := false) => Diag.Mide("corrector", (*) => this.Mira2(ya))
+    static Mira2(ya := false) {
+        t := App.Doc, ant := this.mal.Length, antK := this.malK, this.mal := []
         if (!t || !App.H.h || !this.Activa || !this.Sirve(t)) {
             if (ant && t)
                 DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 1)
+            this.malK := ""
             return
         }
-        this.Cuelga(t), f := t.S(0xCE), n := t.S(0xBA), vis := Ceil(App.zh * Gfx.esc / Max(1, App.AltoMin())) + 1
+        this.Cuelga(t), f := t.S(0xCE), n := t.Lineas(), vis := Ceil(App.zh * Gfx.esc / Max(1, App.AltoMin())) + 1
         a := t.Inicio(Max(0, t.S(0xBB, f))), u := f + vis >= n ? t.Largo() : t.S(0xBB, f + vis), u := t.Fin(Min(u, a + 20000)), c := t.Sel[2], tx := t.Rango(a, u)
         ; no se revisa el código, los enlaces ni los nombres con símbolos: se tapan con espacios
         for p in [Rico.A "[^\r" Rico.Z "]*" Rico.Z, "``[^``\r]+``", "\]\([^)\r]*\)", "(?:https?://|www\.)\S+", "\S*[@\\/_\d]\S*"]
             i := 1, tx := this.Blanco(tx, p)
+        this.AutoIdioma(tx)
         for e in this.Revisa(tx)
             if (ya || !(c >= a + e.a && c <= a + e.a + e.n))    ; la palabra que se está escribiendo todavía no
                 this.mal.Push({a: a + e.a, n: e.n})
-        if (this.mal.Length || ant)
-            DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 1)
+        k := ""
+        for e in this.mal
+            k .= e.a "," e.n ";"
+        this.malK := k
+        if (this.mal.Length || ant)                         ; borrar y pintar juntos, para que no quede un instante vacío
+            DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 1), DllCall("UpdateWindow", "ptr", t.h)
     }
+    static malK := ""
     static Blanco(s, p) {
         i := 1
         while (i := RegExMatch(s, p, &g, i))
@@ -1698,8 +1983,39 @@ class Orto {
             this.sub := CallbackCreate(ObjBindMethod(this, "Proc"), "F", 6)
         t.colg := DllCall("comctl32\SetWindowSubclass", "ptr", t.h, "ptr", this.sub, "uptr", 1, "uptr", 0)
     }
+    static borde := false
+    static dobleSi := 1                                      ; 1: se dibuja primero en memoria; 0: el editor no se deja y va directo
     static Proc(h, m, w, l, id, ref) {
+        ; con tablas, el editor redibuja la fila entera en cada letra y se veía un instante vacío:
+        ; se dibuja en memoria y se pasa a la pantalla de una sola vez
+        if (this.dobleSi && (m = 0x0F || m = 0x14) && !w && (t := App.Doc) && t.h = h && t.hayT && !App.pop && !App.dlg && DllCall("GetForegroundWindow", "ptr") = App.hwnd) {
+            if (m = 0x14)
+                return 1
+            try {
+                if this.Doble(h)
+                    return (this.mal.Length ? this.Dibuja(t) : 0, 0)
+            } catch
+                this.dobleSi := 0, DllCall("InvalidateRect", "ptr", h, "ptr", 0, "int", 1)
+        }
+        ; los bordes de las tablas no se arrastran, como en el Bloc de notas de Windows: el alto se perdía al guardar
+        if ((m = 0x20 || m = 0x201 || m = 0x203) && (t := App.Doc) && t.h = h && t.hayT) {
+            if (m = 0x20) {
+                r := DllCall("comctl32\DefSubclassProc", "ptr", h, "uint", m, "ptr", w, "ptr", l, "ptr"), c := DllCall("GetCursor", "ptr")
+                static ib := DllCall("LoadCursor", "ptr", 0, "ptr", 32513, "ptr"), fl := DllCall("LoadCursor", "ptr", 0, "ptr", 32512, "ptr"), ma := DllCall("LoadCursor", "ptr", 0, "ptr", 32649, "ptr")
+                this.borde := (l & 0xFFFF) = 1 && c && c != ib && c != fl && c != ma
+                if this.borde
+                    DllCall("SetCursor", "ptr", ib)
+                return r
+            }
+            if this.borde {                                 ; en vez de agarrar el borde, el cursor va a ese lugar
+                pt := Buffer(8), NumPut("int", l << 48 >> 48, "int", l << 32 >> 48, pt), cp := DllCall("SendMessageW", "ptr", h, "uint", 0xD7, "ptr", 0, "ptr", pt, "ptr")
+                DllCall("SetFocus", "ptr", h), t.PonSel(cp, cp, false)
+                return 0
+            }
+        }
+        dgE := m = 0x0F ? Diag.Ini() : 0
         r := DllCall("comctl32\DefSubclassProc", "ptr", h, "uint", m, "ptr", w, "ptr", l, "ptr")
+        (m = 0x0F) ? Diag.Fin("pintar el editor", dgE) : 0
         if (m = 0x0F && (t := App.Doc) && t.h = h) {
             if t.cua.Length
                 Rico.Dibuja(t)
@@ -1708,14 +2024,42 @@ class Orto {
         }
         return r
     }
+    static Doble(h) {
+        rc := Buffer(16), DllCall("GetClientRect", "ptr", h, "ptr", rc), w := NumGet(rc, 8, "int"), al := NumGet(rc, 12, "int")
+        if (w < 1 || al < 1)
+            return false
+        ps := Buffer(72, 0), dc := DllCall("BeginPaint", "ptr", h, "ptr", ps, "ptr")
+        mem := DllCall("CreateCompatibleDC", "ptr", dc, "ptr"), bm := DllCall("CreateCompatibleBitmap", "ptr", dc, "int", w, "int", al, "ptr"), v := DllCall("SelectObject", "ptr", mem, "ptr", bm, "ptr")
+        br := DllCall("CreateSolidBrush", "uint", App.Doc.Bgr(Tema.P.hoja), "ptr"), DllCall("FillRect", "ptr", mem, "ptr", rc, "ptr", br), DllCall("DeleteObject", "ptr", br)
+        se := 0x030201, pr := [[w // 2, al // 2], [w // 4, al // 4], [w * 3 // 4, al * 3 // 4]]   ; puntos de prueba: si siguen con este color, el editor no se dibujó
+        for q in pr
+            DllCall("SetPixel", "ptr", mem, "int", q[1], "int", q[2], "uint", se)
+        DllCall("comctl32\DefSubclassProc", "ptr", h, "uint", 0x318, "ptr", mem, "ptr", 0x1C)   ; WM_PRINTCLIENT: fondo y texto
+        ok := true
+        for q in pr
+            ok := ok && DllCall("GetPixel", "ptr", mem, "int", q[1], "int", q[2], "uint") != se
+        if ok {
+            x := NumGet(ps, A_PtrSize + 4, "int"), y := NumGet(ps, A_PtrSize + 8, "int"), x2 := NumGet(ps, A_PtrSize + 12, "int"), y2 := NumGet(ps, A_PtrSize + 16, "int")
+            DllCall("BitBlt", "ptr", dc, "int", x, "int", y, "int", x2 - x, "int", y2 - y, "ptr", mem, "int", x, "int", y, "uint", 0xCC0020)
+        }
+        DllCall("SelectObject", "ptr", mem, "ptr", v), DllCall("DeleteObject", "ptr", bm), DllCall("DeleteDC", "ptr", mem), DllCall("EndPaint", "ptr", h, "ptr", ps)
+        if !ok                                              ; no se pudo: desde ahora, como antes
+            this.dobleSi := 0, DllCall("InvalidateRect", "ptr", h, "ptr", 0, "int", 1)
+        return ok
+    }
     static Dibuja(t) {                                      ; ondita roja debajo de cada palabra
         static lap := DllCall("CreatePen", "int", 0, "int", 1, "uint", 0x5050F0, "ptr")
-        dc := DllCall("GetDC", "ptr", t.h, "ptr"), v := DllCall("SelectObject", "ptr", dc, "ptr", lap, "ptr"), n := t.S(0xBA), k := Max(1, Round(Gfx.esc)), b := Buffer(8), alM := App.AltoMin(), lar := t.Largo()
+        dc := DllCall("GetDC", "ptr", t.h, "ptr"), v := DllCall("SelectObject", "ptr", dc, "ptr", lap, "ptr"), n := t.Lineas(), k := Max(1, Round(Gfx.esc)), b := Buffer(8), alM := App.AltoMin(), lar := t.Largo()
+        ; solo dentro del editor: su DC es el de la ventana de atrás (CS_PARENTDC), y una ondita de un renglón
+        ; ya desplazado hacia arriba quedaba pintada sobre las pestañas y la barra
+        cr := Buffer(16, 0), DllCall("GetClientRect", "ptr", t.h, "ptr", cr), fr := Buffer(16, 0), t.S(0xB2, 0, fr.Ptr)
+        rt := Max(0, NumGet(fr, 4, "int")), rb := NumGet(fr, 12, "int"), rb := rb > rt ? Min(rb, NumGet(cr, 12, "int")) : NumGet(cr, 12, "int")
+        DllCall("IntersectClipRect", "ptr", dc, "int", 0, "int", rt, "int", NumGet(cr, 8, "int"), "int", rb)
         for e in this.mal {
             if (e.a + e.n > lar)
                 continue
             t.S(0xD6, b.Ptr, e.a), x := NumGet(b, 0, "int"), y := NumGet(b, 4, "int"), t.S(0xD6, b.Ptr, e.a + e.n), x2 := NumGet(b, 0, "int"), y2 := NumGet(b, 4, "int")
-            if (y2 != y || x2 <= x || y < -200 || y > App.zh * Gfx.esc)
+            if (y2 != y || x2 <= x || y < rt || y > App.zh * Gfx.esc)
                 continue
             li := t.S(0x436, 0, e.a), pie := li + 1 < n ? t.Y(t.S(0xBB, li + 1)) : y + alM, pie := pie > y ? pie - 1 : y + alM
             c := Min(200, (x2 - x) // (2 * k) + 1), p := Buffer(c * 8)
@@ -1986,41 +2330,96 @@ class Rico {
             c := Ord(A_LoopField), o .= c = 9 ? "\tab " : c > 31 && c < 127 ? A_LoopField : "\u" (c > 32767 ? c - 65536 : c) "?"
         return o
     }
-    static Rtf(ls, e) {
+    static Rtf(ls, e, enCelda := false) {
         C := (v) => "\red" (v & 255) "\green" (v >> 8 & 255) "\blue" (v >> 16 & 255) ";"
-        s := "{\rtf1\ansi\deff0{\fonttbl{\f0 " e.fuente ";}{\f1 Consolas;}}{\colortbl;" C(e.tx) C(e.ac) C(e.cod) C(e.fon) "}\uc1\pard"
+        s := "{\rtf1\ansi\deff0{\fonttbl{\f0 " e.fuente ";}{\f1 Consolas;}}{\colortbl;" C(e.tx) C(e.ac) C(e.cod) C(e.fon) C(Tema.P.oscuro ? 0x9C9C9C : 0x8C8C8C) "}\uc1" (enCelda ? "" : "\pard")
+        ant := 0, an := [], al := []
         for o in ls {
-            s .= A_Index = 1 ? "" : "\par", tm := o.h ? e.hs[o.h] : e.fs
-            if !o.r.Length
-                s .= "\plain\f0\fs" tm "\cf1 "
-            for q in o.r {
-                a := q[2]
-                s .= "\plain\v0\ul0\highlight0" (o.raw || a & 8 ? "\f1" : "\f0") "\fs" tm (o.raw = 2 || a & 8 ? "\cf3" : a & 16 ? "\cf2\ul" : "\cf1") (a & 8 ? "\highlight4" : "") (a & 1 || o.h ? "\b" : "") (a & 2 ? "\i" : "") (a & 4 ? "\strike" : "") (a & 32 ? "\v" : "") " " this.Texto(q[1])
+            if o.HasOwnProp("filaA") {
+                if (A_Index > 1 && !(ant && ant.HasOwnProp("fila")))
+                    s .= "\par"
+                if !(ant && ant.HasOwnProp("fila")) {       ; primera fila: medidas y alineación de toda la tabla
+                    g := [], k := A_Index
+                    while (k <= ls.Length && (ls[k].HasOwnProp("fila") || ls[k].HasOwnProp("filaA")))
+                        (ls[k].HasOwnProp("fila")) ? g.Push(ls[k]) : 0, k++
+                    n := 1
+                    for x in g
+                        n := Max(n, x.cels.Length)
+                    an := this.Anchos(e, g), al := g.Length ? g[1].al : []
+                    while (an.Length < n)
+                        an.Push(an[-1] + 600)
+                }
+                ant := o
+                continue
             }
-            if o.HasOwnProp("fila")                         ; el fin del renglón va visible: le da la altura a una fila vacía
-                s .= "\plain\v0\f0\fs" tm "\cf1 "
+            if o.HasOwnProp("fila") {
+                s .= this.RtfFila(o, e, an, al), ant := o
+                continue
+            }
+            s .= ant && ant.HasOwnProp("fila") ? "\pard" : A_Index = 1 ? "" : "\par", tm := o.h ? e.hs[o.h] : e.fs
+            s .= this.RtfTramos(o.r, e, tm, o.raw, o.h), ant := o
         }
         return s "}"
     }
     ; para la impresora: ahí nadie edita, así que las tablas van como tablas comunes
-    static RtfPapel(ls, e, ancho) {
-        s := "", cab := "", gr := []
+    ; props: para cada tabla, dónde termina cada columna (de 0 a 1) como se ve en pantalla. Sin eso, columnas parejas
+    static RtfPapel(ls, e, ancho, props := 0) {
+        s := "", cab := "", ti := 0
         for o in ls {
             if !o.HasOwnProp("tabla") {
                 x := this.Rtf([o], e), k := InStr(x, "\uc1\pard") + 9, cab := SubStr(x, 1, k - 1), s .= "\pard" SubStr(x, k, StrLen(x) - k) "\par"
                 continue
             }
+            ti++, al := [], pr := props && props.Length >= ti ? props[ti] : 0
+            for f in o.tabla
+                if f.HasOwnProp("fila") {
+                    al := f.al
+                    break
+                }
             for f in o.tabla {
-                cs := this.Celdas(f), d := "\trowd\trgaph90\trleft0", w := ancho // cs.Length, t := ""
+                if !f.HasOwnProp("fila")
+                    continue
+                cs := this.Celdas(f), d := "\trowd\trgaph90\trleft0", w := ancho // cs.Length, t := "", usa := pr && pr.Length = cs.Length
                 for c in cs {
                     for v in ["t", "l", "b", "r"]
                         d .= "\clbrdr" v "\brdrs\brdrw10"
-                    d .= "\cellx" w * A_Index, x := this.Rtf([{r: c, h: 0, raw: 0}], e), k := InStr(x, "\uc1\pard") + 9, cab := SubStr(x, 1, k - 1), t .= SubStr(x, k, StrLen(x) - k) "\cell"
+                    a := al.Length >= A_Index ? al[A_Index] : ""
+                    d .= "\cellx" (usa ? Round(ancho * pr[A_Index]) : w * A_Index), x := this.Rtf([{r: c, h: 0, raw: 0}], e), k := InStr(x, "\uc1\pard") + 9, cab := SubStr(x, 1, k - 1)
+                    t .= "\pard\intbl" (a = "d" ? "\qr" : a = "id" ? "\qc" : "") SubStr(x, k, StrLen(x) - k) "\cell"
                 }
-                s .= d "\pard\intbl" t "\row"
+                s .= d t "\row"
             }
         }
         return cab s "\pard}"
+    }
+    ; anchos de las columnas de cada tabla como se ven en el editor: dónde termina cada una, de 0 a 1
+    static AnchosVistos(t) {
+        r := []
+        if !t.hayT
+            return r
+        tx := t.Texto, p := 1, b := Buffer(8)
+        X(cp) => (t.S(0xD6, b.Ptr, cp), NumGet(b, 0, "int"))
+        while (i := InStr(tx, this.FA "`r", true, p)) {
+            a := i + 1                                      ; principio de las celdas (base 0)
+            p := InStr(tx, "`r", true, a + 1) || StrLen(tx)
+            if (i >= 3 && SubStr(tx, i - 2, 2) == this.FB "`r")   ; fila que sigue a otra: misma tabla
+                continue
+            l := SubStr(tx, a + 1, p - a - 1)
+            try {
+                xs := [], cp := a, ps := StrSplit(l, this.FC)
+                loop ps.Length - 1
+                    xs.Push(X(cp)), cp += StrLen(ps[A_Index]) + 1
+                xs.Push(X(a + StrLen(l) - 1))                   ; el fin de la fila: el borde derecho
+                w := xs[-1] - xs[1], q := []
+                if (w <= 0)
+                    throw Error()
+                loop xs.Length - 1
+                    q.Push((xs[A_Index + 1] - xs[1]) / w)
+                r.Push(q)
+            } catch
+                r.Push(0)
+        }
+        return r
     }
     static Manda(h, rtf, modo) {
         st := Buffer(8), NumPut("uint", modo, "uint", 0, st), b := Buffer(StrLen(rtf) + 1), StrPut(rtf, b, "CP0")
@@ -2035,10 +2434,29 @@ class Rico {
     }
     ; reemplaza un tramo por líneas con formato, en un solo paso de deshacer. Devuelve dónde termina
     static Pone(t, a, b, ls) {
-        n := this.Largo(ls), v := t.Largo(), m := t.S(0x445, 0, 0)
-        t.PonSel(a, b, false), this.Manda(t.h, this.Rtf(ls, t.asp), 3)
+        ls := ls.Clone()
+        if (t.hayT && a >= 2 && t.Rango(a - 2, a) == this.FA "`r") {      ; empieza en las celdas: la fila va entera
+            a -= 2
+            if (ls.Length && ls[1].HasOwnProp("fila"))
+                ls.InsertAt(1, this.FilaA())
+        }
+        if (t.hayT && b >= 1 && t.Rango(b - 1, b + 1) == this.FB "`r") {  ; termina justo después de una fila: su salto va con ella
+            b++
+            if !(ls.Length && ls[-1].HasOwnProp("fila"))
+                ls.Push({r: [], h: 0, raw: 0})
+        }
+        ls := this.NormaT(ls), conT := false
+        for o in ls
+            conT := conT || o.HasOwnProp("fila")
+        if conT
+            t.hayT := true
+        enCelda := !conT && ls.Length = 1 && t.hayT && this.EnFila(t, a)
+        n := this.Largo(ls) + (ls.Length && ls[-1].HasOwnProp("fila") ? 1 : 0), v := t.Largo(), m := t.S(0x445, 0, 0)
+        t.PonSel(a, b, false), this.Manda(t.h, this.Rtf(ls, t.asp, enCelda), 3)
         if (t.Largo() = v - (b - a) + n + 1 && t.Rango(a + n, a + n + 1) = "`r")   ; algunas versiones agregan un salto al final
             t.PonSel(a + n, a + n + 1, false), t.Mete("", false)
+        if conT                                             ; el editor a veces deja filas con la altura vieja: que vuelva a medir
+            t.PonAjuste()
         t.S(0x445, 0, m), t.sA := Min(t.sA, a), t.sB := Min(t.sB, t.Largo() - a - n), App.Cambio(t)
         return a + n
     }
@@ -2070,11 +2488,13 @@ class Rico {
                 d .= q[1]
             di.Push(d)
         }
-        t.cl := {l: di, o: ls}, t.todo := false, t.sA := t.sB := 0x7FFFFFFF
-        n := this.Largo(ls), t.PonSel(0, -1, false), this.Manda(t.h, this.Rtf(ls, t.asp), 2)
+        t.cl := {l: di, o: ls}, t.todo := false, t.sA := t.sB := 0x7FFFFFFF, t.hayT := false
+        for o in ls
+            t.hayT := t.hayT || o.HasOwnProp("fila")
+        n := this.Largo(ls), t.S(0x43F, 1), t.PonSel(0, -1, false), this.Manda(t.h, this.Rtf(ls, t.asp), 2)   ; sin que se vea todo seleccionado
         while (t.Largo() > n && t.Rango(t.Largo() - 1, t.Largo()) = "`r")
             t.PonSel(t.Largo() - 1, t.Largo(), false), t.Mete("", false)
-        t.ver++, this.Cuadros(t, true)
+        t.ver++, this.Cuadros(t, true), t.anchoK := this.ClaveAncho(), t.hayT ? t.PonAjuste() : 0, t.PonSel(0, 0, false), t.S(0x43F, 0)
     }
     ; ── Leer el formato del editor ──
     static Tramo(t, a, b) {                                 ; atributos de un tramo, o -1 si no es parejo
@@ -2135,11 +2555,14 @@ class Rico {
             r.Push([a, Max(0, v), b])
     }
     static Linea1(t, a, l, st) {                            ; una línea del editor, con sus tramos
-        if (this.EsFila(l) && (k := this.Marcado(l))) {
-            r := [[RTrim(SubStr(l, 1, k), this.W), 32], [this.W, 0]]
-            for q in this.Segs(t, a + k, SubStr(l, k + 1))
-                r.Push(q)
-            return {r: r, h: 0, raw: 0, fila: true}
+        if this.EsIni(l)
+            return this.FilaA()
+        if this.EsFila(l) {
+            ps := StrSplit(l, this.FC), cs := [], al := [], off := 0
+            loop ps.Length - 1 {
+                c := ps[A_Index], cs.Push(c = "" ? [] : this.Segs(t, a + off, c)), al.Push(this.AlDe(t, a + off)), off += StrLen(c) + 1
+            }
+            return this.Fila(cs, al)
         }
         if RegExMatch(l, this.reCer)
             return (st.cerca := !st.cerca, {r: [[l, 0]], h: 0, raw: 2})
@@ -2208,17 +2631,20 @@ class Rico {
         s := "", us := Map(), todo := b < 0, ls := todo ? this.Todas(t) : this.Lineas(t, a, b), n := ls.Length, fi := []
         if (todo && t.finT && n > 1 && !ls[n].r.Length && ls[n - 1].HasOwnProp("fila"))
             n--                                             ; el renglón que se había agregado
+        pri := true
         for o in ls {
             if (A_Index > n)
                 break
+            if o.HasOwnProp("filaA")
+                continue
             if o.HasOwnProp("fila") {
                 fi.Push(o)
-                if (A_Index < n && ls[A_Index + 1].HasOwnProp("fila"))
+                if (A_Index + 1 < n && ls[A_Index + 1].HasOwnProp("filaA") && ls[A_Index + 2].HasOwnProp("fila"))
                     continue
-                k := this.MdTabla(fi), i := A_Index - fi.Length, fi := []
+                k := this.MdTabla(fi), fi := []
                 if t.origT.Has(k)
                     us["T" k] := Min(us.Get("T" k, 0) + 1, t.origT[k].Length), k := t.origT[k][us["T" k]]
-                s .= (i = 0 ? "" : "`r") k
+                s .= (pri ? "" : "`r") k, pri := false
                 continue
             }
             try k := this.Escribe(o)
@@ -2229,11 +2655,11 @@ class Rico {
             }
             if (!o.raw && t.orig.Has(k))
                 us[k] := Min(us.Get(k, 0) + 1, t.orig[k].Length), k := t.orig[k][us[k]]
-            s .= (A_Index = 1 ? "" : "`r") k
+            s .= (pri ? "" : "`r") k, pri := false
         }
         return s
     }
-    static Visto(s) => RegExReplace(RegExReplace(s, this.A "[^" this.Z "]*" this.Z), this.M "[^" this.N "]*" this.N "?|[" this.N this.W "]")   ; texto sin las direcciones ocultas
+    static Visto(s) => StrReplace(RegExReplace(RegExReplace(RegExReplace(s, this.FA "`r?|" this.FC "?" this.FB), this.A "[^" this.Z "]*" this.Z), this.M "[^" this.N "]*" this.N "?|[" this.N this.W "]"), this.FC, "`t")   ; texto sin las direcciones ocultas
     ; ── Cambios de texto que conservan el formato de cada línea ──
     static Cambia(t, a, b, s, limpio := false) {
         q := App.Lineas(t), p1 := Min(q[1], t.Inicio(a)), p2 := Max(q[2], t.Fin(b)), pool := Map(), ls := [], st := this.Cerca(t, a)
@@ -2252,7 +2678,11 @@ class Rico {
                     pool[c] := {r: this.Recorta(o.r), h: o.h, raw: o.raw}
             }
         for l in StrSplit(s, "`r") {
-            if RegExMatch(l, this.reCer)
+            if this.EsIni(l)
+                ls.Push(this.FilaA())
+            else if (this.EsFila(l) && !pool.Has(l))
+                ls.Push(this.FilaDe(l))
+            else if RegExMatch(l, this.reCer)
                 st.cerca := !st.cerca, ls.Push({r: [[l, 0]], h: 0, raw: 2})
             else if (st.cerca || RegExMatch(l, this.reTab))
                 ls.Push({r: l = "" ? [] : [[l, 0]], h: 0, raw: st.cerca ? 2 : 1})
@@ -2328,15 +2758,6 @@ class Rico {
     }
     ; antes de escribir: después de un enlace, el texto nuevo no tiene que heredar lo oculto
     static Prepara(t) {
-        if (InStr(t.Texto, this.M, true)) {                  ; en una tabla: nunca antes de la marca, ni pisando celdas
-            this.VaciaSel(t)
-            if ((q := t.Sel)[1] = q[2] && (e := this.EnFila(t)) && q[1] <= e.m) {
-                if (q[1] < e.m)
-                    t.PonSel(e.m)
-                if (!t.pend || this.Cf(t).e & 0x100)        ; al lado de la marca oculta, lo nuevo se escribe visible
-                    this.Cuerpo(t)
-            }
-        }
         q := t.Sel
         if (q[1] = q[2] && q[1] && !t.pend && t.Rango(q[1] - 1, q[1]) == this.Z)
             this.Pon(t, 0x40000104, 0, 0, t.asp.tx)
@@ -2472,7 +2893,7 @@ class Rico {
     }
     static Separa2(t, a, b) => (p := this.Pone(t, a, b, [{r: [[this.hr, 0]], h: 0, raw: 0}, {r: [], h: 0, raw: 0}]), t.PonSel(p), this.Cuerpo(t))
     static Borra(t, adel) {                                 ; Retroceso y Supr al lado de una dirección oculta
-        if (InStr(t.Texto, this.M, true) && this.BorraFila(t, adel))
+        if (t.hayT && this.BorraFila(t, adel))
             return true
         q := t.Sel
         if (q[1] != q[2])
@@ -2521,11 +2942,12 @@ class Rico {
         this.Prepara(t)
         return false
     }
+    static EsMd(s) => RegExMatch(StrReplace(StrReplace(s, "`r`n", "`r"), "`n", "`r"), "m`r)^#{1,6} \S|^\s*[-*+] \S|^\s*\d+[.)] \S|^\s*(``````|>)|\*\*\S|\]\(https?:|~~\S|^\|.*\|$")
     static Pega(t, solo) {
         s := StrReplace(StrReplace(A_Clipboard, "`r`n", "`r"), "`n", "`r"), q := t.Sel
         if (s = "")
             return
-        s := RegExReplace(s, "[" this.A this.Z this.M this.N this.W "]")
+        s := RegExReplace(s, "[" this.A this.Z this.M this.N this.W this.FA this.FB this.FC "]")
         if this.EnFila(t) {                                 ; en una celda entra todo en un renglón
             this.Prepara(t), t.Mete(Trim(RegExReplace(s, "[\r\t]+", " ")))
             return
@@ -2540,9 +2962,9 @@ class Rico {
                     i := fin
                 } else
                     ls.Push(this.Analiza(orl[i], st))
-            if (ls[-1].HasOwnProp("fila") && t.Fin(q[2]) = t.Largo())
+            if ls[-1].HasOwnProp("fila")
                 ls.Push({r: [], h: 0, raw: 0})
-            if (ls[1].HasOwnProp("fila") && t.Inicio(q[1]) != q[1])
+            if (ls[1].HasOwnProp("filaA") && t.Inicio(q[1]) != q[1])
                 ls.InsertAt(1, {r: [], h: 0, raw: 0})
             t.PonSel(this.Pone(t, q[1], q[2], ls)), this.Cuadros(t, true)
             return
@@ -2561,48 +2983,43 @@ class Rico {
         DllCall("SetClipboardData", "uint", DllCall("RegisterClipboardFormatW", "wstr", "HTML Format", "uint"), "ptr", m), DllCall("CloseClipboard")
     }
     ; ══ Tablas ══
-    ; Cada fila es un renglón: una marca oculta y las celdas separadas por tabulaciones. La cuadrícula se dibuja encima.
-    ; La marca de la primera fila guarda la alineación de cada columna.
-    static M := Chr(0xE003), N := Chr(0xE004), W := Chr(0x200B), reSep := "^\s*\|(?:\s*:?-+:?\s*\|)+\s*$", aire := 150, borde := 100
-    static EsFila(l) => SubStr(l, 1, 1) == this.M
-    static Marcado(l) => (p := InStr(l, this.N, true)) && SubStr(l, p + 1, 1) == this.W ? p + 1 : p              ; largo de la marca
-    static Fila(celdas, al := "") {
-        r := [[this.M al this.N, 32], [this.W, 0]]                ; el carácter sin ancho le da altura a una fila vacía
+    ; Son tablas de verdad del editor: el texto largo pasa al renglón de abajo adentro de la misma celda.
+    ; En el texto del editor cada fila son dos renglones: FA (inicio de fila) y las celdas, cada una
+    ; terminada en Chr(7), con FB al final. Al guardar se pasan a Markdown.
+    static FA := Chr(0xFFF9), FB := Chr(0xFFFB), FC := Chr(7)
+    static M := Chr(0xE003), N := Chr(0xE004), W := Chr(0x200B), reSep := "^\s*\|(?:\s*:?-+:?\s*\|)+\s*$", aire := 150, borde := 100, hueco := 108
+    static crudo := -1                                      ; ¿el texto que da TOM trae las marcas de las tablas? -1: no se sabe todavía
+    static EsFila(l) => InStr(l, this.FB, true)             ; renglón con las celdas de una fila
+    static EsIni(l) => l == this.FA                         ; renglón que abre una fila
+    static FilaA() => {r: [[this.FA, 32]], h: 0, raw: 0, filaA: true}
+    static Fila(celdas, al := "") {                         ; celdas: lista de tramos de cada una
+        if !IsObject(al)
+            al := this.Alin(al)
+        r := [], cs := []
         for c in celdas {
-            if (A_Index > 1)
-                r.Push(["`t", 0])
+            x := []
             for q in c
-                r.Push([q[1], q[2]])
+                if (q[1] != "")
+                    x.Push([q[1], q[2]])
+            cs.Push(x)
+            for q in x
+                r.Push(q)
+            r.Push([this.FC, 32])
         }
-        return {r: this.UneF(r), h: 0, raw: 0, fila: true}
+        r.Push([this.FB, 32])
+        return {r: r, h: 0, raw: 0, fila: true, cels: cs, al: al}
     }
-    static UneF(r) {
-        o := []
-        for q in r
-            if (q[1] != "")
-                o.Push([q[1], q[2]])
-        return o
+    static FilaDe(l) {                                      ; un renglón de celdas sin formato
+        cs := [], ps := StrSplit(l, this.FC)
+        loop ps.Length - 1
+            cs.Push(ps[A_Index] = "" ? [] : [[ps[A_Index], 0]])
+        return this.Fila(cs)
     }
-    static Celdas(o) {                                      ; tramos de cada celda
-        cs := [[]]
-        for q in o.r {
-            if (q[2] & 32 && SubStr(q[1], 1, 1) == this.M)
-                continue
-            if (q[2] & 32) {
-                cs[-1].Push(q)
-                continue
-            }
-            for p in StrSplit(StrReplace(q[1], this.W), "`t") {
-                if (A_Index > 1)
-                    cs.Push([])
-                if (p != "")
-                    cs[-1].Push([p, q[2]])
-            }
-        }
-        return cs
-    }
+    static Celdas(o) => o.HasOwnProp("cels") ? o.cels : []
     static Alin(s) {                                        ; "i,,d" → ["i", "", "d"]
         al := []
+        if (s = "")
+            return al
         for x in StrSplit(s, ",")
             al.Push(x)
         return al
@@ -2613,14 +3030,33 @@ class Rico {
             s .= (A_Index = 1 ? "" : ",") x
         return s
     }
-    static MdTabla(filas) {                                 ; filas del editor → Markdown
-        n := 1, g := filas[1].r[1][1], al := this.Alin(SubStr(g, 2, StrLen(g) - 2)), r := []
-        for o in filas {
-            cs := this.Celdas(o), f := [], n := Max(n, cs.Length)
-            for c in cs
-                f.Push(this.EscribeCel(c))
-            r.Push(f)
+    ; deja cada fila con su renglón de inicio, como las guarda el editor
+    static NormaT(ls) {
+        o := []
+        for x in ls {
+            if x.HasOwnProp("filaA")
+                continue
+            if x.HasOwnProp("fila")
+                o.Push(this.FilaA())
+            o.Push(x)
         }
+        return o
+    }
+    static MdTabla(filas) {                                 ; filas del editor → Markdown
+        n := 1, al := [], r := [], pri := true
+        for o in filas {
+            if !o.HasOwnProp("fila")
+                continue
+            if pri
+                al := o.al.Clone(), pri := false
+            f := []
+            for c in o.cels
+                f.Push(this.EscribeCel(c))
+            n := Max(n, f.Length), r.Push(f)
+        }
+        for f in r
+            while (f.Length < n)
+                f.Push("")
         while (al.Length < n)
             al.Push("")
         while (al.Length > n)
@@ -2660,66 +3096,151 @@ class Rico {
                     this.Inline(StrReplace(StrReplace(f[A_Index], "\|", "|"), "`t", " "), 0, c)
                 cs.Push(this.Une(c))
             }
-            filas.Push(this.Fila(cs, A_Index = 1 ? this.JuntaAl(al) : ""))
+            filas.Push(this.FilaA(), this.Fila(cs, al))
         }
         return filas
     }
+    ; ── RTF de una tabla ──
+    static RtfTramos(r, e, tm, raw := 0, negro := 0) {
+        s := ""
+        if !r.Length
+            s .= "\plain\f0\fs" tm "\cf1 "
+        for q in r {
+            a := q[2]
+            s .= "\plain\v0\ul0\highlight0" (raw || a & 8 ? "\f1" : "\f0") "\fs" tm (raw = 2 || a & 8 ? "\cf3" : a & 16 ? "\cf2\ul" : "\cf1") (a & 8 ? "\highlight4" : "") (a & 1 || negro ? "\b" : "") (a & 2 ? "\i" : "") (a & 4 ? "\strike" : "") (a & 32 ? "\v" : "") " " this.Texto(q[1])
+        }
+        return s
+    }
+    static RtfFila(o, e, an, al) {
+        b := ""
+        for v in ["t", "l", "b", "r"]
+            b .= "\clbrdr" v "\brdrs\brdrw10\brdrcf5"
+        s := "\trowd\trgaph" this.hueco "\trleft0"
+        for x in an
+            s .= b "\cellx" x
+        loop an.Length {
+            c := A_Index <= o.cels.Length ? o.cels[A_Index] : [], a := al.Length >= A_Index ? al[A_Index] : ""
+            s .= "\pard\intbl" (a = "d" ? "\qr" : a = "id" ? "\qc" : "\ql") this.RtfTramos(c, e, e.fs) "\cell"
+        }
+        return s "\row"
+    }
+    ; reparte el ancho de la ventana: más a la columna que lo necesita, y lo que no entra pasa al renglón de abajo
+    static Anchos(e, filas) {
+        dc := DllCall("GetDC", "ptr", 0, "ptr"), sis := DllCall("GetDeviceCaps", "ptr", dc, "int", 90), nec := [], sz := Buffer(8)
+        f := DllCall("CreateFontW", "int", -Round(e.fs * sis / 144), "int", 0, "int", 0, "int", 0, "int", 600, "uint", 0, "uint", 0, "uint", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 0, "uint", 0, "wstr", e.fuente, "ptr"), v := DllCall("SelectObject", "ptr", dc, "ptr", f, "ptr")
+        for o in filas
+            for c in o.cels {
+                s := ""
+                for q in c
+                    s .= q[2] & 32 ? "" : q[1]
+                DllCall("GetTextExtentPoint32W", "ptr", dc, "wstr", s, "int", StrLen(s), "ptr", sz), w := NumGet(sz, 0, "int") * 1440 // sis + this.hueco * 2 + 60
+                if (nec.Length < A_Index)
+                    nec.Push(w)
+                else
+                    nec[A_Index] := Max(nec[A_Index], w)
+            }
+        DllCall("SelectObject", "ptr", dc, "ptr", v), DllCall("DeleteObject", "ptr", f), DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
+        if !nec.Length
+            nec.Push(600)
+        total := 9000
+        try total := Max(1500, (App.zw * Gfx.esc - 30) * 1440 / sis * 100 / App.zoomT)
+        ; las columnas cortas toman su ancho justo; las largas se reparten lo que queda y su texto baja de renglón
+        n := nec.Length, ws := [], abiertas := Map(), queda := total, an := []
+        loop n
+            ws.Push(0), abiertas[A_Index] := 1
+        loop n {
+            par := queda / Max(1, abiertas.Count), cam := false
+            for k in [abiertas*]
+                if (nec[k] <= par)
+                    ws[k] := nec[k], queda -= nec[k], abiertas.Delete(k), cam := true
+            if (!cam || !abiertas.Count)
+                break
+        }
+        if abiertas.Count {
+            for k in [abiertas*]
+                ws[k] := Max(700, queda / abiertas.Count)
+        } else {                                            ; entran todas: lo que sobra se reparte para llegar al borde
+            suma := 0
+            for w in ws
+                suma += w
+            for w in ws
+                ws[A_Index] := w * total / Max(1, suma)
+        }
+        x := 0
+        for w in ws
+            x += w, an.Push(Round(x))
+        return an
+    }
     ; ── Dónde está el cursor ──
-    static EnFila(t, cp := -1) {                            ; {a: inicio, m: fin de la marca, z: fin, c: celda} o 0
-        cp := cp < 0 ? t.Sel[2] : cp, i := t.Inicio(cp), l := t.Rango(i, t.Fin(cp))
+    static EnFila(t, cp := -1) {                            ; {a: inicio de las celdas, z: fin, c: celda, n: cuántas} o 0
+        cp := cp < 0 ? t.Sel[2] : cp
+        if !t.HasOwnProp("hayT") || !t.hayT
+            return 0
+        i := t.Inicio(cp), l := t.Rango(i, t.Fin(cp))
+        if this.EsIni(l)                                    ; en el renglón de inicio: vale la fila de abajo
+            i := i + 2, l := t.Rango(i, t.Fin(i)), cp := i
         if !this.EsFila(l)
             return 0
-        m := i + this.Marcado(l), StrReplace(t.Rango(m, Max(m, cp)), "`t", "", , &c)
-        return {a: i, m: m, z: i + StrLen(l), c: c + 1, l: l}
+        StrReplace(t.Rango(i, Max(i, cp)), this.FC, "", , &c), StrReplace(l, this.FC, "", , &n)
+        return {a: i, m: i, z: i + StrLen(l), c: Min(c + 1, Max(1, n)), n: Max(1, n), l: l}
     }
     static Toca(t) {                                        ; ¿la selección toca alguna fila?
-        r := App.Lineas(t)
-        return InStr(t.Rango(r[1], r[2]), this.M, true)
+        if !t.HasOwnProp("hayT") || !t.hayT
+            return 0
+        r := App.Lineas(t), s := t.Rango(r[1], r[2])
+        return InStr(s, this.FB, true) || InStr(s, this.FA, true) || InStr(s, this.FC, true)
     }
-    static Celda(t, a, c) {                                 ; [principio, fin] de la celda c de la fila que empieza en a
-        l := t.Rango(a, t.Fin(a)), p := this.Marcado(l) + 1
+    static Celda(t, a, c) {                                 ; [principio, fin] de la celda c de la fila cuyas celdas empiezan en a
+        l := t.Rango(a, t.Fin(a)), p := 1
         loop c - 1 {
-            if !(k := InStr(l, "`t", true, p))
+            if !(k := InStr(l, this.FC, true, p)) || k >= StrLen(l) - 1
                 break
             p := k + 1
         }
-        z := InStr(l, "`t", true, p)
-        return [a + p - 1, a + (z ? z - 1 : StrLen(l))]
+        z := InStr(l, this.FC, true, p)
+        return [a + p - 1, a + (z ? z - 1 : StrLen(l) - 1)]
     }
+    static SigFila(t, z) => t.Rango(z + 1, z + 2) == this.FA ? z + 3 : 0                          ; celdas de la fila de abajo
+    static AntFila(t, a) => a >= 4 && t.Rango(a - 4, a) == this.FB "`r" this.FA "`r" ? t.Inicio(a - 3) : 0
     static TablaEn(t) {
         if !(e := this.EnFila(t))
             return 0
         a := e.a, f := 1
-        while (a > 0 && this.EsFila(t.Rango(p := t.Inicio(a - 1), a)))
+        while (p := this.AntFila(t, a))
             a := p, f++
-        b := e.z, n := t.Largo()
-        while (b < n && this.EsFila(t.Rango(b + 1, b + 2)))
-            b := t.Fin(b + 1)
+        b := e.z
+        while (p := this.SigFila(t, b))
+            b := t.Fin(p)
         cel := [], nc := 1, al := []
         for o in this.Lineas(t, a, b) {
-            cs := this.Celdas(o), nc := Max(nc, cs.Length), cel.Push(cs)
-            if (A_Index = 1)
-                g := o.r[1][1], al := this.Alin(SubStr(g, 2, StrLen(g) - 2))
+            if !o.HasOwnProp("fila")
+                continue
+            cs := [], nc := Max(nc, o.cels.Length)
+            for c in o.cels
+                cs.Push(c)
+            cel.Push(cs)
+            if (cel.Length = 1)
+                al := o.al.Clone()
         }
         for cs in cel
             while (cs.Length < nc)
                 cs.Push([])
         while (al.Length < nc)
             al.Push("")
-        return {a: a, b: b, f: f, c: Min(e.c, nc), cel: cel, al: al, n: nc}
+        return {a: a - 2, b: b, f: f, c: Min(e.c, nc), cel: cel, al: al, n: nc}
     }
     static PonTabla(t, a, b, q, f, c, antes := 0) {     ; escribe la tabla y deja el cursor en la fila f, celda c
         ls := []
         loop antes
             ls.Push({r: [], h: 0, raw: 0})
         for cs in q.cel
-            ls.Push(this.Fila(cs, A_Index = 1 ? this.JuntaAl(q.al) : ""))
+            ls.Push(this.FilaA(), this.Fila(cs, q.al))
         if (b >= t.Largo())                                 ; siempre queda un renglón debajo para poder salir
             ls.Push({r: [], h: 0, raw: 0})
-        this.Pone(t, a, b, ls), p := a + antes
+        t.hayT := true, this.Pone(t, a, b, ls), p := a + antes + 2
         loop f - 1
-            p := t.Fin(p) + 1
-        this.Cuadros(t, true), x := this.Celda(t, p, c), t.PonSel(x[1], x[2])
+            p := this.SigFila(t, t.Fin(p)) || p
+        x := this.Celda(t, p, c), t.PonSel(x[1], x[2])
         if (x[1] = x[2])
             this.Cuerpo(t)
     }
@@ -2772,20 +3293,20 @@ class Rico {
         }
         this.PonTabla(t, q.a, q.b, q, f, c)
     }
-    static QuitaTabla(t, q) => (this.Pone(t, q.a, q.b, [{r: [], h: 0, raw: 0}]), t.PonSel(q.a), this.Cuadros(t, true), this.Cuerpo(t))
+    static QuitaTabla(t, q) => (this.Pone(t, q.a, q.b, [{r: [], h: 0, raw: 0}]), t.PonSel(q.a), this.Cuerpo(t))
     ; ── Teclas adentro de una fila. Devuelven true si ya se usaron ──
     static TabFila(t, atras) {
         if !(e := this.EnFila(t))
             return false
-        StrReplace(e.l, "`t", "", , &n), n++, a := e.a, c := e.c + (atras ? -1 : 1)
-        if (c > n) {
-            if !this.EsFila(t.Rango(e.z + 1, e.z + 2))
-                return (this.Modifica(t, "fila"), x := this.Celda(t, t.Inicio(t.Sel[2]), 1), t.PonSel(x[1], x[2]), true)
-            a := e.z + 1, c := 1
+        a := e.a, c := e.c + (atras ? -1 : 1)
+        if (c > e.n) {
+            if !(a := this.SigFila(t, e.z))
+                return (this.Modifica(t, "fila"), (e2 := this.EnFila(t)) ? (x := this.Celda(t, e2.a, 1), t.PonSel(x[1], x[2])) : 0, true)
+            c := 1
         } else if (c < 1) {
-            if !(a && this.EsFila(t.Rango(p := t.Inicio(a - 1), a)))
+            if !(p := this.AntFila(t, a))
                 return true
-            a := p, StrReplace(t.Rango(p, t.Fin(p)), "`t", "", , &n), c := n + 1
+            a := p, StrReplace(t.Rango(p, t.Fin(p)), this.FC, "", , &n), c := n
         }
         x := this.Celda(t, a, c), t.PonSel(x[1], x[2])
         return true
@@ -2793,62 +3314,33 @@ class Rico {
     static EnterFila(t) {                                   ; baja a la misma columna; en la última fila, sale de la tabla
         if !(e := this.EnFila(t))
             return false
-        if (e.z >= t.Largo())
-            t.PonSel(e.z), t.Mete("`r"), this.Llano(t), this.Cuerpo(t)
-        else if this.EsFila(t.Rango(e.z + 1, e.z + 2))
-            x := this.Celda(t, e.z + 1, e.c), t.PonSel(x[2])
-        else
-            t.PonSel(e.z + 1)
+        if (p := this.SigFila(t, e.z))
+            x := this.Celda(t, p, e.c), t.PonSel(x[2])
+        else {
+            if (e.z + 1 > t.Largo())
+                t.PonSel(t.Largo()), t.Mete("`r")
+            t.PonSel(e.z + 1), this.Cuerpo(t)
+        }
         return true
     }
     static BorraFila(t, adel) {
         q := t.Sel
         if (q[1] != q[2])
-            return this.VaciaSel(t)
+            return false
         if (e := this.EnFila(t, q[2])) {
             x := this.Celda(t, e.a, e.c)
             return adel ? q[2] >= x[2] : q[2] <= x[1]        ; en la punta de la celda no hay nada para borrar
         }
-        if (!adel && q[2] > 0 && t.Inicio(q[2]) = q[2] && this.EsFila(t.Rango(p := t.Inicio(q[2] - 1), q[2]))) {
-            x := this.Celda(t, p, 99), t.PonSel(x[2])       ; desde abajo: entra en la última celda en vez de pegar los renglones
-            return t.Fin(q[2]) != q[2] || true
+        if (!adel && q[2] >= 2 && t.Rango(q[2] - 2, q[2]) == this.FB "`r") {
+            x := this.Celda(t, t.Inicio(q[2] - 1), 99), t.PonSel(x[2])   ; desde abajo: entra en la última celda
+            return true
         }
-        if (adel && q[2] < t.Largo() && t.Fin(q[2]) = q[2] && this.EsFila(t.Rango(q[2] + 1, q[2] + 2)))
+        if (adel && t.Rango(q[2], q[2] + 2) == "`r" this.FA)
             return true
         return false
     }
-    ; una selección que cruza celdas borra el contenido, no la tabla. Si abarca filas enteras, las borra
-    static VaciaSel(t) {
-        q := t.Sel, s := t.Rango(q[1], q[2])
-        a := this.EnFila(t, q[1]), b := this.EnFila(t, q[2])
-        if (!a && !b || a && b && a.a = b.a && !InStr(s, "`t") && !InStr(s, this.M, true))
-            return false
-        if (q[1] = 0 && q[2] >= t.Largo())
-            return false
-        if (a && b && q[1] <= a.m && q[2] >= b.z && a.a != b.a || !(a && b)) {   ; filas completas o parte de afuera: por renglones enteros
-            p := a ? a.a : q[1], z := b ? b.z : q[2]
-            this.Pone(t, p, z, [{r: [], h: 0, raw: 0}]), t.PonSel(p), this.Llano(t), this.Cuadros(t, true)
-            return true
-        }
-        ls := this.Lineas(t, a.a, b.z), p := a.a
-        for o in ls {
-            n := 0, r := []
-            for x in o.r {
-                w := StrLen(x[1]), i := p + n, n += w
-                if (x[2] & 32 && SubStr(x[1], 1, 1) == this.M || x[1] == this.W || i + w <= q[1] || i >= q[2]) {
-                    r.Push(x)
-                    continue
-                }
-                if (x[2] & 32)
-                    continue
-                r.Push([SubStr(x[1], 1, Max(0, q[1] - i)) RegExReplace(SubStr(x[1], Max(0, q[1] - i) + 1, Min(w, q[2] - i) - Max(0, q[1] - i)), "[^\t]") SubStr(x[1], Min(w, q[2] - i) + 1), x[2]])
-            }
-            o.r := this.UneF(r), p += n + 1
-        }
-        this.Pone(t, a.a, b.z, ls), t.PonSel(Max(q[1], a.m)), this.Cuadros(t, true)
-        return true
-    }
-    ; ── Medidas y dibujo ──
+    static VaciaSel(t) => false
+    ; ── Restos de las tablas dibujadas a mano: ahora los bordes los pone el editor ──
     static Parrafo(t, mas, sang, tabs, desp) {              ; formato de párrafo de la selección
         pf := Buffer(188, 0), NumPut("uint", 188, "uint", mas, pf), NumPut("int", sang, pf, 12), NumPut("short", tabs.Length, pf, 26)
         for x in tabs
@@ -2856,129 +3348,55 @@ class Rico {
         NumPut("int", desp, pf, 160), NumPut("int", tabs.Length || sang ? t.asp.fs * 13 : 0, pf, 164), NumPut("uchar", tabs.Length || sang ? 3 : 0, pf, 170), t.S(0x447, 0, pf.Ptr)
     }
     static Llano(t) => (t.Deshacer(false), this.Parrafo(t, 0x195, 0, [], 0), t.Deshacer(true))
-    static Anchos(t, filas, total) {                        ; reparte el ancho: parejo, y más a la columna que lo necesita
-        dc := DllCall("GetDC", "ptr", 0, "ptr"), sis := DllCall("GetDeviceCaps", "ptr", dc, "int", 90), nec := [], sz := Buffer(8)
-        f := DllCall("CreateFontW", "int", -Round(t.asp.fs * sis / 144), "int", 0, "int", 0, "int", 0, "int", 600, "uint", 0, "uint", 0, "uint", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 0, "uint", 0, "wstr", t.asp.fuente, "ptr"), v := DllCall("SelectObject", "ptr", dc, "ptr", f, "ptr")
-        for l in filas
-            for c in StrSplit(this.Visto(l) "`t", "`t") {     ; el `t extra evita una lista vacía
-                if (A_Index > StrLen(RegExReplace(l, "[^\t]")) + 1)
-                    break
-                DllCall("GetTextExtentPoint32W", "ptr", dc, "wstr", c, "int", StrLen(c), "ptr", sz), w := NumGet(sz, 0, "int") * 1440 // sis + this.borde * 2 + 60
-                if (nec.Length < A_Index)
-                    nec.Push(w)
-                else
-                    nec[A_Index] := Max(nec[A_Index], w)
-            }
-        DllCall("SelectObject", "ptr", dc, "ptr", v), DllCall("DeleteObject", "ptr", f), DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
-        an := [], fijo := Map(), queda := total, n := nec.Length
-        loop n {                                            ; las que no entran en su parte toman lo suyo; el resto se reparte
-            cam := false, par := queda / Max(1, n - fijo.Count)
-            for w in nec
-                if (!fijo.Has(A_Index) && w > par)
-                    fijo[A_Index] := w, queda -= w, cam := true
-            if !cam
-                break
-        }
-        par := Max(400, queda / Max(1, n - fijo.Count)), x := 0
-        for w in nec
-            x += fijo.Has(A_Index) ? w : par, an.Push(Round(x))
-        return an
-    }
-    ; recalcula las columnas de cada tabla y, si cambiaron, las aplica
-    static Cuadros(t, forzar := false) {
-        if !t.Rico
+    ; vuelve a repartir el ancho de las tablas cuando cambia el lugar disponible (ventana o zoom). No deja rastro en deshacer
+    static ClaveAncho() => App.zw "," App.zoomT "," Gfx.esc
+    static Reacomoda(*) {
+        t := App.Doc
+        if !(t && t.Rico && t.hayT && App.vista = "edit" && !App.dlg && !App.pop) || (t.HasOwnProp("anchoK") && t.anchoK == this.ClaveAncho())
             return
-        tx := t.Texto, viejo := t.cua, t.cua := []
-        if !InStr(tx, this.M, true) {
-            if viejo.Length
-                DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 1)
+        t.anchoK := this.ClaveAncho(), tx := t.Texto, ini := [], p := 1
+        while (i := InStr(tx, this.FA "`r", true, p)) {
+            if !(i >= 3 && SubStr(tx, i - 2, 2) == this.FB "`r")
+                ini.Push(i - 1)                             ; donde empieza cada tabla
+            p := i + 2
+        }
+        if !ini.Length
             return
-        }
-        Orto.Cuelga(t), dc := DllCall("GetDC", "ptr", 0, "ptr"), sis := DllCall("GetDeviceCaps", "ptr", dc, "int", 90), DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
-        tot := Max(1500, (App.zw * Gfx.esc - 6) * 1440 / sis * 100 / App.zoomT), p := 0, g := 0, ls := StrSplit(tx, "`r"), pon := []
-        for l in ls {
-            if this.EsFila(l) {
-                if !g
-                    g := {i: [], l: [], prev: A_Index = 1 ? 2 : ls[A_Index - 1] = "" ? 1 : 0}
-                g.i.Push(p), g.l.Push(l), g.z := p + StrLen(l)
-            }
-            p += StrLen(l) + 1
-            if (g && (A_Index = ls.Length || !this.EsFila(ls[A_Index + 1]))) {
-                g.an := this.Anchos(t, g.l, tot), g.k := g.l.Length
-                for x in g.an
-                    g.k .= "," x
-                g.sig := A_Index < ls.Length, t.cua.Push(g), k := t.cua.Length
-                if (forzar || viejo.Length < k || viejo[k].k != g.k)
-                    pon.Push(g)
-                g := 0
+        ; sin frenar el dibujo: con el dibujo frenado, el editor dejaba algunas filas con la altura vieja
+        q := t.Sel, f := t.S(0xCE), mo := t.mod, m := t.S(0x445, 0, 0), t.S(0x43F, 1), t.Deshacer(false), k := ini.Length   ; sin mostrar la selección mientras tanto
+        try {
+            while k > 0 {
+                a := ini[k--], z := t.Fin(a + 2)
+                while (s2 := this.SigFila(t, z))
+                    z := t.Fin(s2)
+                this.Pone(t, a, z, this.Lineas(t, a, z))
             }
         }
-        if (pon.Length)
-            Md.Quieto(t, () => this.PonCuadros(t, pon))
-        else
-            DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 1)
+        t.Deshacer(true), t.PonAjuste(), t.S(0x445, 0, m), t.PonSel(q[1], q[2], false), t.S(0x43F, 0), t.S(0xB6, 0, f - t.S(0xCE))
+        t.mod := mo, App.Titular(), App.Refresca(), DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 1)
+        if !this.fMide                                      ; y un momento después, otra medida por las dudas
+            this.fMide := ObjBindMethod(this, "Mide")
+        SetTimer(this.fMide, -150)
     }
-    static PonCuadros(t, pon) {
-        for g in pon {
-            tb := []
-            for x in g.an
-                if (A_Index < g.an.Length)
-                    tb.Push(x + this.borde)
-            t.PonSel(g.i[1], g.z, false), this.Parrafo(t, 0x195, this.borde, tb, this.aire)
-            for l in g.l                                    ; fila vacía: el fin de renglón toma la altura de la letra
-                if (Trim(this.Visto(l), "`t") = "")
-                    z := g.i[A_Index] + StrLen(l), t.PonSel(z, z + 1, false), this.Pon(t, 0xE0000100, 0, t.asp.fs * 10, t.asp.tx, t.asp.fuente)
-            if g.sig
-                t.PonSel(g.z + 1, g.z + 1, false), this.Parrafo(t, 0x195, 0, [], 0)
+    static fMide := 0
+    static Mide(*) {
+        if ((t := App.Doc) && t.Rico && t.hayT) {
+            f := t.S(0xCE), q := t.Sel, m := t.S(0x445, 0, 0), t.PonAjuste(), t.S(0x445, 0, m), t.PonSel(q[1], q[2], false), App.RefrescaIds("num"), t.S(0xB6, 0, f - t.S(0xCE)), DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 1)
         }
     }
-    static Lados(t, g) {                                    ; posiciones en pantalla de los bordes de una tabla
-        static b := Buffer(8)
-        t.S(0xD6, b.Ptr, g.i[1]), dc := DllCall("GetDC", "ptr", 0, "ptr"), sis := DllCall("GetDeviceCaps", "ptr", dc, "int", 90), DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
-        k := sis / 1440 * App.zoomT / 100, x0 := NumGet(b, 0, "int") - Round(this.borde * k), xs := [Max(0, x0)], ys := [], m := Round(this.aire * k / 2)
-        for x in g.an
-            xs.Push(x0 + Round(x * k))
-        for i in g.i
-            y := t.Y(i), ys.Push(A_Index = 1 && !g.prev ? y - 1 : A_Index = 1 && g.prev = 2 ? Max(y - m, y > -m ? 0 : y - m) : y - m)
-        ys.Push(g.sig ? t.Y(g.z + 1) - m : t.Y(g.z) + App.AltoMin() + m)
-        return {x: xs, y: ys}
-    }
-    static Dibuja(t) {
-        dc := DllCall("GetDC", "ptr", t.h, "ptr"), la := DllCall("CreatePen", "int", 0, "int", 1, "uint", Tema.P.oscuro ? 0x9C9C9C : 0x8C8C8C, "ptr"), v := DllCall("SelectObject", "ptr", dc, "ptr", la, "ptr"), al := App.zh * Gfx.esc, lar := t.Largo()
-        L := (x, y, x2, y2) => (DllCall("MoveToEx", "ptr", dc, "int", x, "int", y, "ptr", 0), DllCall("LineTo", "ptr", dc, "int", x2, "int", y2))
-        for g in t.cua {
-            if (g.z > lar)
-                continue
-            q := this.Lados(t, g), y1 := q.y[1], y2 := q.y[-1]
-            if (y2 < 0 || y1 > al)
-                continue
-            for y in q.y
-                (y >= -2 && y <= al) ? L(q.x[1], y, q.x[-1] + 1, y) : 0
-            for x in q.x
-                L(x, Max(-2, y1), x, Min(al + 2, y2))
+    static fRe := 0
+    static PideReacomodo() => (this.fRe ? 0 : this.fRe := ObjBindMethod(this, "Reacomoda"), SetTimer(this.fRe, -300))
+    static Cuadros(t, forzar := false) => (t.cua := [], t.hayT ? Orto.Cuelga(t) : 0)   ; con tablas, el dibujo pasa por Orto.Proc
+    static Dibuja(t) => 0
+    static Clic(t, x, y) => false
+    static AlDe(t, p) {                                     ; alineación del párrafo en p: "", "id" o "d"
+        if !t.tom
+            return ""
+        v := 0
+        try {
+            ComCall(24, t.tom, "int", p, "int", p, "ptr*", &rg := 0), ComCall(20, rg, "ptr*", &pa := 0), ComCall(14, pa, "int*", &v), ObjRelease(pa), ObjRelease(rg)
         }
-        DllCall("SelectObject", "ptr", dc, "ptr", v), DllCall("DeleteObject", "ptr", la), DllCall("ReleaseDC", "ptr", t.h, "ptr", dc)
-    }
-    static Clic(t, x, y) {                                  ; clic en la parte vacía de una celda: el cursor va a esa celda
-        for g in t.cua {
-            q := this.Lados(t, g)
-            if (y < q.y[1] || y >= q.y[-1] || x < q.x[1] || x > q.x[-1])
-                continue
-            f := 1, c := 1
-            loop g.i.Length
-                if (y >= q.y[A_Index])
-                    f := A_Index
-            loop q.x.Length - 1
-                if (x >= q.x[A_Index])
-                    c := A_Index
-            e := this.Celda(t, g.i[f], c), b := Buffer(8), t.S(0xD6, b.Ptr, e[2]), xf := NumGet(b, 0, "int"), yf := NumGet(b, 4, "int"), t.S(0xD6, b.Ptr, e[1]), xi := NumGet(b, 0, "int")
-            if (e[1] = e[2] || y >= yf && x >= xf)
-                return (t.PonSel(e[2]), e[1] = e[2] ? this.Cuerpo(t) : 0, true)
-            if (x <= xi && y < yf + App.AltoMin())
-                return (t.PonSel(e[1]), true)
-            return false
-        }
-        return false
+        return v = 1 ? "id" : v = 2 ? "d" : ""
     }
 }
 ; ══════════════════════════ ACTUALIZACIONES ═══════════════════════════
@@ -3621,6 +4039,66 @@ class LenguaEn {
         m["Windows no mostró el cuadro para elegir dónde guardar. Tu texto sigue acá: probá de nuevo con Ctrl+Mayús+S."] := "Windows didn't show the box to choose where to save. Your text is still here: try again with Ctrl+Shift+S."
         m["El archivo ya existe"] := "The file already exists"
         m["Reemplazar"] := "Replace"
+        m["Según el idioma del texto. Ahora:"] := "Follows the text's language. Now:"
+        m["Todavía estoy esperando la respuesta anterior"] := "Still waiting for the previous answer"
+        m["La IA está escribiendo…"] := "The AI is writing…"
+        m["Esperá unos segundos"] := "Wait a few seconds"
+        m["Sin cuenta, la IA gratis acepta un pedido cada 15 segundos más o menos. Probá de nuevo en un ratito."] := "Without an account, the free AI takes about one request every 15 seconds. Try again in a moment."
+        m["IA gratis"] := "free AI"
+        m["Gemini"] := "Gemini"
+        m["Con IA gratis, sin cuenta"] := "With free AI, no account"
+        m["Si falla, abrir Copilot"] := "If it fails, open Copilot"
+        m["Si falla, abrir ChatGPT"] := "If it fails, open ChatGPT"
+        m["Más rápido con Gemini (opcional)…"] := "Faster with Gemini (optional)…"
+        m["Hoja entera"] := "Whole page"
+        m["Probé de varias formas y Google no contestó. Fijate que abra aistudio.google.com en el navegador. Si tenés un antivirus, VPN o firewall, puede estar frenando al Bloc."] := "I tried several ways and Google didn't answer. Check that aistudio.google.com opens in your browser. An antivirus, VPN or firewall may be blocking Bloc."
+        m["no contestó en"] := "no answer after"
+        m["error de red"] := "network error"
+        m["En"] := "In"
+        m["Revisá la conexión a internet."] := "Check your internet connection."
+        m["Llegaste al límite gratis de Gemini por ahora. El límite de cada día se renueva a la madrugada. Mientras tanto, Resumir, Acortar y Corregir siguen andando sin internet si quitás la clave."] := "You've reached Gemini's free limit for now. The daily limit resets overnight. Meanwhile, Summarize, Shorten and Correct still work offline if you remove the key."
+        m["Google no aceptó la clave. Revisala en el lápiz → Clave de Gemini."] := "Google didn't accept the key. Check it in the pencil → Gemini key."
+        m["Google respondió con el código"] := "Google answered with code"
+        m["Agregar abajo"] := "Add below"
+        m["Resumen"] := "Summary"
+        m["Texto más corto"] := "Shorter text"
+        m["Texto corregido"] := "Corrected text"
+        m["Texto reescrito"] := "Rewritten text"
+        m["Texto más largo"] := "Longer text"
+        m["Tono más formal"] := "More formal tone"
+        m["Tono más informal"] := "More casual tone"
+        m["Tono más amable"] := "Friendlier tone"
+        m["sin internet"] := "offline"
+        m["Sin internet"] := "Offline"
+        m["Con Gemini, adentro del Bloc"] := "With Gemini, inside Bloc"
+        m["Clave de Gemini…"] := "Gemini key…"
+        m["Usar Gemini adentro del Bloc…"] := "Use Gemini inside Bloc…"
+        m["Gemini adentro del Bloc"] := "Gemini inside Bloc"
+        m["Conseguir una clave"] := "Get a key"
+        m["Quitar la clave"] := "Remove the key"
+        m["Pegá acá tu clave:"] := "Paste your key here:"
+        m["Ya tenés una clave guardada. Para cambiarla, pegá otra:"] := "You already have a saved key. To change it, paste another one:"
+        m["Con una clave gratis de Google AI Studio, el lápiz resume, corrige y reescribe sin abrir el navegador. No pide tarjeta: tiene un límite por día y nunca cobra solo. El texto que elegís se manda a Google, y en el plan gratis Google puede usarlo para mejorar sus modelos. La clave queda guardada cifrada en esta PC."] := "With a free Google AI Studio key, the pencil summarizes, corrects and rewrites without opening the browser. No card needed: it has a daily limit and never charges on its own. The text you choose is sent to Google, and on the free plan Google may use it to improve its models. The key is saved encrypted on this PC."
+        m["Pegá la clave en el campo"] := "Paste the key in the field"
+        m["Esa no parece una clave de Gemini"] := "That doesn't look like a Gemini key"
+        m["Las claves de Google AI Studio son una sola palabra larga, sin espacios, que empieza con «AQ.» o con «AIza»."] := "Google AI Studio keys are one long word without spaces, starting with “AQ.” or “AIza”."
+        m["Clave guardada: el lápiz ahora usa Gemini"] := "Key saved: the pencil now uses Gemini"
+        m["Se quitó la clave"] := "The key was removed"
+        m["Gemini todavía está respondiendo el pedido anterior"] := "Gemini is still answering the previous request"
+        m["No se pudo hablar con Gemini"] := "Couldn't reach Gemini"
+        m["Gemini está escribiendo…"] := "Gemini is writing…"
+        m["Gemini no respondió"] := "Gemini didn't answer"
+        m["Tardó demasiado. Probá de nuevo en un rato."] := "It took too long. Try again in a while."
+        m["Gemini no pudo responder"] := "Gemini couldn't answer"
+        m["La respuesta llegó vacía. Probá de nuevo o con otro texto."] := "The answer came back empty. Try again or with another text."
+        m["El texto es muy corto para resumirlo sin IA"] := "The text is too short to summarize without AI"
+        m["No encontré nada para cambiar"] := "I found nothing to change"
+        m["Copiado"] := "Copied"
+        m["Cambiar la clave"] := "Change the key"
+        m["Poner una clave"] := "Add a key"
+        m["Con tu clave: el lápiz trabaja sin abrir el navegador"] := "With your key: the pencil works without opening the browser"
+        m["Con una clave gratis de Google AI Studio, sin abrir el navegador"] := "With a free Google AI Studio key, without opening the browser"
+        m["Sin clave, abrir en"] := "Without a key, open in"
         m["Ese archivo ya está abierto"] := "That file is already open"
         m["Está abierto en otra pestaña. Cerrala o elegí otro nombre."] := "It's open in another tab. Close it or choose another name."
         m["Hay caracteres que se perderían"] := "Some characters would be lost"
@@ -3689,6 +4167,70 @@ class LenguaEn {
         m["Versiones anteriores"] := "Earlier versions"
         m["Exportar como HTML…"] := "Export as HTML…"
         m["Configurar página…"] := "Page setup…"
+        m["Configurar página"] := "Page setup"
+        m["Imprimir"] := "Print"
+        m["Herramientas de escritura"] := "Writing tools"
+        m["Buscar en todas las pestañas"] := "Search all tabs"
+        m["Reescribir"] := "Rewrite"
+        m["Resumir"] := "Summarize"
+        m["Acortar"] := "Make shorter"
+        m["Hacer más largo"] := "Make longer"
+        m["Cambiar tono"] := "Change tone"
+        m["Corregir ortografía y gramática"] := "Fix spelling and grammar"
+        m["Abrir en Copilot"] := "Open in Copilot"
+        m["Abrir en ChatGPT"] := "Open in ChatGPT"
+        m["Más formal"] := "More formal"
+        m["Más informal"] := "More casual"
+        m["Más amable"] := "Friendlier"
+        m["Más directo"] := "More direct"
+        m["Reescribí el siguiente texto con otras palabras, manteniendo el sentido y el idioma. Respondé solo con el texto nuevo:"] := "Rewrite the following text in other words, keeping its meaning and language. Reply only with the new text:"
+        m["Resumí el siguiente texto en pocas líneas, en el mismo idioma:"] := "Summarize the following text in a few lines, in the same language:"
+        m["Hacé más corto el siguiente texto sin perder lo importante, en el mismo idioma. Respondé solo con el texto nuevo:"] := "Make the following text shorter without losing what matters, in the same language. Reply only with the new text:"
+        m["Hacé un poco más largo y detallado el siguiente texto (más o menos el doble de largo, no más), manteniendo el estilo y el idioma. Respondé solo con el texto nuevo:"] := "Make the following text a bit longer and more detailed (about twice as long, no more), keeping the style and language. Reply only with the new text:"
+        m["Corregí la ortografía y la gramática del siguiente texto sin cambiar el estilo. Respondé solo con el texto corregido:"] := "Fix the spelling and grammar of the following text without changing its style. Reply only with the corrected text:"
+        m["Reescribí el siguiente texto con un tono más formal, en el mismo idioma. Respondé solo con el texto nuevo:"] := "Rewrite the following text in a more formal tone, in the same language. Reply only with the new text:"
+        m["Reescribí el siguiente texto con un tono más informal y cercano, en el mismo idioma. Respondé solo con el texto nuevo:"] := "Rewrite the following text in a more casual, warmer tone, in the same language. Reply only with the new text:"
+        m["Reescribí el siguiente texto con un tono más amable, en el mismo idioma. Respondé solo con el texto nuevo:"] := "Rewrite the following text in a friendlier tone, in the same language. Reply only with the new text:"
+        m["Reescribí el siguiente texto de forma más directa y clara, en el mismo idioma. Respondé solo con el texto nuevo:"] := "Rewrite the following text in a more direct and clear way, in the same language. Reply only with the new text:"
+        m["Escribí algo o seleccioná un texto primero"] := "Type something or select some text first"
+        m["El texto es largo: quedó copiado. Pegalo con Ctrl+V en"] := "The text is long, so it was copied. Paste it with Ctrl+V in"
+        m["Se abrió"] := "Opened"
+        m["con tu texto. Copiá la respuesta y pegala acá"] := "with your text. Copy the answer and paste it here"
+        m["No se pudo abrir el navegador"] := "Couldn't open the browser"
+        m["El lápiz de arriba: reescribir, resumir, cambiar el tono. Se abren en tu navegador"] := "The pencil at the top: rewrite, summarize, change the tone. They open in your browser"
+        m["Abrir las herramientas en"] := "Open the tools in"
+        m["El texto que elegís se manda a ese sitio, con tu cuenta"] := "The text you choose is sent to that site, with your account"
+        m["Encontrado en"] := "Found in"
+        m["en otra pestaña"] := "in another tab"
+        m["en otras pestañas"] := "in other tabs"
+        m["Nueva desde plantilla"] := "New from template"
+        m["Guardar esta nota como plantilla…"] := "Save this note as a template…"
+        m["Abrir la carpeta de plantillas"] := "Open the templates folder"
+        m["La nota está vacía"] := "The note is empty"
+        m["Escribí un nombre para la plantilla"] := "Type a name for the template"
+        m["No se pudo guardar la plantilla"] := "Couldn't save the template"
+        m["Plantilla guardada:"] := "Template saved:"
+        m["Guardar como plantilla"] := "Save as template"
+        m["Va a aparecer en Archivo → Nueva desde plantilla."] := "It will show up in File → New from template."
+        m["Vista previa"] := "Print preview"
+        m["Para la vista previa hace falta tener una impresora instalada."] := "Print preview needs an installed printer."
+        m["Windows no pudo preparar la impresora."] := "Windows couldn't prepare the printer."
+        m["No se pudo armar la vista previa."] := "Couldn't build the print preview."
+        m["Hoja"] := "Page"
+        m["de"] := "of"
+        m["Columnas de las tablas del mismo ancho"] := "Table columns of equal width"
+        m["Papel"] := "Paper"
+        m["Orientación"] := "Orientation"
+        m["Vertical"] := "Portrait"
+        m["Horizontal"] := "Landscape"
+        m["Márgenes en milímetros"] := "Margins in millimeters"
+        m["Izquierdo"] := "Left"
+        m["Derecho"] := "Right"
+        m["Superior"] := "Top"
+        m["Inferior"] := "Bottom"
+        m["Carta"] := "Letter"
+        m["Oficio"] := "Folio"
+        m["Los márgenes van de 0 a 150 milímetros"] := "Margins go from 0 to 150 millimeters"
         m["Imprimir…"] := "Print…"
         m["Cerrar pestaña"] := "Close tab"
         m["Cerrar ventana"] := "Close window"
@@ -3832,16 +4374,16 @@ class LenguaEn {
 
 ; ══════════════════════════ APLICACIÓN ════════════════════════════════
 class App {
-    static nombre := "Bloc Moderno", version := "1.6.0", dir := A_AppData "\BlocModerno", interno := "BlocModerno·Principal"
+    static nombre := "Bloc Moderno", version := "1.8.0", dir := A_AppData "\BlocModerno", interno := "BlocModerno·Principal"
     static hojas := [], act := 0, vista := "edit", eds := Map(), foco := "", hits := [], hitsN := [], clips := [], sobre := "", presion := ""
     static anim := Map(), scr := Map(), lim := Map(), limV := Map(), pop := 0, dlg := 0, avisoT := "", parpadeo := true, fijada := false
     static activa := true, arrastre := 0, tPrev := 0, cursorI := false, hwnd := 0, maxi := false, mx := 0, my := 0, dt := 16
     static sigue := false, animando := false, escUsada := 0, pintando := false, repinta := false, sucio := "todo", previo := "", rects := Map(), zona := 0
     static animV := true, escala := 100, dpi := 96, listo := false
     static fuente := "Consolas", tamF := 12, tabN := 4, tabEsp := false, sangria := true, ajuste := true, numeros := false, verEst := true, zoomT := 100, recordar := false
-    static ranura := 1, fmtOn := true, simbolos := false, orto := true, autoC := true, idiomaO := "", autoG := false, versOn := true, recOn := true, abrirV := false, impCab := true, impPag := true, conc := false, cerradas := [], voz := 0, pag := 0
-    static margen := [2000, 2000, 2000, 2000], orient := ""
-    static buscar := false, reemp := false, bMay := false, bEnt := false, bReg := false, bCuenta := "", recientes := []
+    static ranura := 1, fmtOn := true, simbolos := false, orto := true, autoC := true, idiomaO := "", autoG := false, versOn := true, recOn := true, abrirV := false, impCab := true, impPag := true, iaOn := true, iaSitio := "Copilot", conc := false, cerradas := [], voz := 0, pag := 0
+    static margen := [2000, 2000, 2000, 2000], orient := 0, papel := 0     ; papel: código de Windows (1 Carta, 9 A4…); 0, el de la impresora. orient: 1 vertical, 2 horizontal
+    static buscar := false, reemp := false, bMay := false, bEnt := false, bReg := false, bTod := false, bCuenta := "", recientes := []
     static visto := "", H := {h: 0}
     static Doc => this.act ? this.hojas[this.act] : 0
     ; un error inesperado no corta el trabajo: queda anotado y se sigue
@@ -3904,7 +4446,7 @@ class App {
         this.gui.Show("Hide")
         MonitorGetWorkArea(, &ml, &mt, &mr, &mb), w := Min(this.anchoIni, mr - ml), h := Min(this.altoIni, mb - mt)
         DllCall("SetWindowPos", "ptr", this.hwnd, "ptr", 0, "int", ml + (mr - ml - w) // 2, "int", mt + (mb - mt - h) // 2, "int", w, "int", h, "uint", 0x34)
-        this.Acomoda(), this.listo := true, mal := this.LeeSesion(this.sesion)
+        this.antesDeVer := true, this.Acomoda(), this.listo := true, mal := this.LeeSesion(this.sesion)
         if (this.ranura = 1)
             this.Rescata()
         for r in rutas
@@ -3912,8 +4454,8 @@ class App {
         if !this.hojas.Length
             this.Nueva()
         this.VeHoja(this.act)
-        this.Presenta(this.maxIni), DllCall("SetForegroundWindow", "ptr", this.hwnd)
-        SetTimer(ObjBindMethod(this, "Late"), 530), SetTimer(ObjBindMethod(this, "Vigila"), 40), SetTimer(this.fSesion, 4000), Actualiza.Ini("BlocModerno", this.ranura = 1)
+        this.antesDeVer := false, this.Presenta(this.maxIni), DllCall("SetForegroundWindow", "ptr", this.hwnd)
+        SetTimer(ObjBindMethod(this, "Late"), 530), SetTimer(ObjBindMethod(this, "Vigila"), 20), SetTimer(this.fSesion, 4000), Actualiza.Ini("BlocModerno", this.ranura = 1)
         if mal
             this.Aviso(mal)
         if (this.idioma = "")                               ; la primera vez: que elija el idioma
@@ -4035,12 +4577,13 @@ class App {
         this.tabN := this.Ent(L("tab", 4), 4, 1, 16), this.tabEsp := L("tabespacios", 0) = 1, this.sangria := L("sangria", 1) = 1, this.ajuste := L("ajuste", 1) = 1
         this.numeros := L("numeros", 0) = 1, this.verEst := L("estado", 1) = 1, this.zoomT := this.Ent(L("zoom", 100), 100, 20, 500), this.recordar := L("sinpreguntar", 0) = 1
         this.anchoIni := this.Ent(L("ancho", ""), Round(1000 * A_ScreenDPI / 96), 480, 9999), this.altoIni := this.Ent(L("alto", ""), Round(660 * A_ScreenDPI / 96), 400, 9999), this.maxIni := L("maximizada", 0) = 1
-        for k, d in Map("fmtOn", 1, "orto", 1, "autoC", 1, "autoG", 0, "versOn", 1, "recOn", 1, "abrirV", 0, "impCab", 1, "impPag", 1, "simbolos", 0)
+        for k, d in Map("fmtOn", 1, "orto", 1, "autoC", 1, "autoG", 0, "versOn", 1, "recOn", 1, "abrirV", 0, "impCab", 1, "impPag", 1, "simbolos", 0, "iaOn", 1)
             this.%k% := L(k, d) = 1
         this.idiomaO := L("idiomacorrector", ""), m := StrSplit(L("margenes", ""), ",")
         if (m.Length = 4)
             loop 4
                 this.margen[A_Index] := this.Ent(m[A_Index], 2000, 0, 15000)
+        this.iaSitio := L("iasitio", "Copilot") = "ChatGPT" ? "ChatGPT" : "Copilot", this.papel := this.Ent(L("papel", 0), 0, 0, 500), this.orient := this.Ent(L("orientacion", 0), 0, 0, 2)
         loop 10
             if ((r := IniRead(f, "recientes", A_Index, "")) != "")
                 this.recientes.Push(r)
@@ -4056,9 +4599,10 @@ class App {
             WinGetPos(, , &w, &h, this.hwnd)
             d["ancho"] := w, d["alto"] := h
         }
-        for k in ["fmtOn", "orto", "autoC", "autoG", "versOn", "recOn", "abrirV", "impCab", "impPag", "simbolos"]
+        d["iasitio"] := this.iaSitio
+        for k in ["fmtOn", "orto", "autoC", "autoG", "versOn", "recOn", "abrirV", "impCab", "impPag", "simbolos", "iaOn"]
             d[k] := this.%k% ? 1 : 0
-        d["idiomacorrector"] := this.idiomaO, m := this.margen, d["margenes"] := m[1] "," m[2] "," m[3] "," m[4]
+        d["idiomacorrector"] := this.idiomaO, m := this.margen, d["margenes"] := m[1] "," m[2] "," m[3] "," m[4], d["papel"] := this.papel, d["orientacion"] := this.orient
         Tema.GuardaVidrio(d)
         for k, v in d
             IniWrite(v, f, "general", k)
@@ -4360,7 +4904,7 @@ class App {
     }
     static GuardaComo(t := 0, luego := 0, *) {
         t := t is Hoja ? t : this.Doc, this.gui.Opt("+OwnDialogs")
-        ex := t.md ? ".md" : ".txt", nom := t.ruta != "" ? t.ruta : A_MyDocuments "\" Trim(RegExReplace(this.Propuesto(t, true), '[\\/:*?"<>|\x00-\x1F]', "")) ex
+        ex := t.md && Rico.EsMd(t.Origen()) ? ".md" : ".txt", nom := t.ruta != "" ? t.ruta : A_MyDocuments "\" Trim(RegExReplace(this.Propuesto(t, true), '[\\/:*?"<>|\x00-\x1F]', "")) ex
         this.pop := 0, this.Refresca(), z := A_TickCount, r := FileSelect("S16", nom, Tr("Guardar como"))
         if (r = "" && A_TickCount - z < 250) {              ; nadie cancela tan rápido: el cuadro no llegó a abrirse
             r := FileSelect("S16", A_MyDocuments "\" Tr("Nota") " " FormatTime(, "yyyy-MM-dd HH.mm") ex, Tr("Guardar como"))
@@ -4369,9 +4913,9 @@ class App {
         }
         if (r = "")
             return false
-        SplitPath(r, , , &ex)
+        prop := ex, SplitPath(r, , , &ex)
         if (ex = "") {
-            r .= t.md ? ".md" : ".txt"
+            r .= prop
             if FileExist(r) {
                 this.Pregunta("El archivo ya existe", "¿Reemplazar «" r "»?", [["Reemplazar", () => this.Graba(t, r, t.cod, luego)], ["Cancelar", 0]])
                 return false
@@ -4384,13 +4928,13 @@ class App {
             }
         return this.Graba(t, r, t.cod, luego)
     }
-    static Propuesto(t, tr := false) {                      ; nombre sugerido: la primera línea escrita
+    static Propuesto(t, trad := false) {   ; «tr» chocaba con la función Tr                      ; nombre sugerido: la primera línea escrita
         if (InStr(t.nom, "Sin título") = 1)
-            return (t.Titulo(), r := RTrim(t.tit, " .…"), tr && r ~= "^Sin título( \d+)?$" ? Tr(r) : r)
+            return (t.Titulo(), r := RTrim(t.tit, " .…"), trad && r ~= "^Sin título( \d+)?$" ? Tr(r) : r)
         s := Trim(RegExReplace(Sano(t.Rango(0, Min(t.Largo(), 200))), "s)^\s*([^\r]*).*$", "$1"))
         if t.md
             s := Trim(t.Rico ? RegExReplace(Rico.Visto(s), Rico.rePre) : Md.Pelado(s))
-        return s = "" ? (tr ? Tr(t.nom) : t.nom) : RTrim(SubStr(s, 1, 40), " .")
+        return s = "" ? (trad ? Tr(t.nom) : t.nom) : RTrim(SubStr(s, 1, 40), " .")
     }
     static Graba(t, ruta, cod, luego := 0, igual := false) {
         try {
@@ -4544,9 +5088,11 @@ class App {
             this.Titular(), this.Refresca()
         if (t == this.Doc && Orto.mal.Length)
             Orto.Corre(t, d)
-        if (t.md && (t.sin || t.cua.Length || InStr(t.Texto, Rico.M, true)))
+        if (t.md && (t.sin || t.cua.Length || t.hayT))
             SetTimer(this.fMd, -10), t.recua := true
         SetTimer(this.fOrto, -350), SetTimer(this.fCuenta, -250), this.RefrescaIds("num", "estado", "barrav")
+        if (t.hayT && t == this.Doc)                        ; una fila de tabla puede cambiar de alto: los números de línea van en el acto
+            DllCall("UpdateWindow", "ptr", this.hwnd)
     }
     static MOrden(w, l, m, h) {                             ; el editor avisa en el acto que cambió su texto
         if (this.Mia(h) && w >> 16 = 0x300)
@@ -4586,7 +5132,7 @@ class App {
             this.Titular(), this.Refresca()
         n := t.Largo()
         if (n < 3000000) {
-            v := t.Rico && RegExMatch(t.Texto, "[" Rico.A Rico.M "]") ? Rico.Visto(t.Texto) : t.Texto, this.ocultos := n - StrLen(v)
+            v := t.Rico && RegExMatch(t.Texto, "[" Rico.A Rico.M Rico.FA "]") ? Rico.Visto(t.Texto) : t.Texto, this.ocultos := n - StrLen(v)
             c := -1
             try RegExReplace(v, "[^\s]+", "", &c)
             this.palabras := c
@@ -4600,12 +5146,30 @@ class App {
             this.Cuenta()
         this.RefrescaIds("estado")
     }
-    static Vigila() {                                       ; el editor se desplaza por su cuenta: la barra y los números lo siguen
+    ; al desplazarse, los números y la barra se redibujan como mucho 25 veces por segundo: el texto se mueve
+    ; solo y fluido, y antes cada cuadro esperaba a que se volviera a pintar toda la columna de números
+    static tScroll := 0, scrollPend := false
+    static RefrescaScroll() {
+        e := A_TickCount - this.tScroll
+        if (e >= 40)
+            this.tScroll := A_TickCount, this.RefrescaIds("num", "barrav")
+        else if !this.scrollPend
+            this.scrollPend := true, SetTimer(ObjBindMethod(this, "ScrollYa"), -(40 - e))
+    }
+    static ScrollYa() => (this.scrollPend := false, this.tScroll := A_TickCount, this.RefrescaIds("num", "barrav"))
+    static vigPend := false
+    static VigilaPronto() {                                 ; con muchos pasos de rueda seguidos, números y barra se redibujan una vez
+        if !this.vigPend
+            this.vigPend := true, SetTimer(ObjBindMethod(this, "VigilaYa"), -15)
+    }
+    static VigilaYa() => (this.vigPend := false, this.Vigila())
+    static Vigila() => Diag.Mide("vigilar", (*) => this.Vigila2())
+    static Vigila2() {                                      ; el editor se desplaza por su cuenta: la barra y los números lo siguen
         if (!this.activa || !this.H.h || !(t := this.Doc))
             return
-        f := t.S(0xCE), k := t.h "|" f "|" t.S(0xBA) "|" t.Y(t.S(0xBB, f))
+        f := t.S(0xCE), k := t.h "|" f "|" t.Lineas() "|" t.Y(t.S(0xBB, f))
         if (k != this.visto)
-            this.visto := k, this.RefrescaIds("num", "barrav"), this.orto ? SetTimer(this.fOrto, -200) : 0
+            this.visto := k, this.RefrescaScroll(), this.orto ? SetTimer(this.fOrto, -200) : 0
     }
     ; reemplaza un tramo de una sola vez (un solo paso de deshacer) y deja seleccionado lo nuevo
     static Cambia(t, a, b, s, selA := "", selB := "") {
@@ -4709,6 +5273,254 @@ class App {
             this.Cambia(t, r[1], b, o "`r" s, q[1] + StrLen(o) + 1, q[2] + StrLen(o) + 1)
         }
     }
+    ; ── Herramientas de escritura: abren Copilot o ChatGPT en el navegador con el texto y el pedido ──
+    static pedidos := Map("reesc", "Reescribí el siguiente texto con otras palabras, manteniendo el sentido y el idioma. Respondé solo con el texto nuevo:"
+        , "resum", "Resumí el siguiente texto en pocas líneas, en el mismo idioma:"
+        , "acort", "Hacé más corto el siguiente texto sin perder lo importante, en el mismo idioma. Respondé solo con el texto nuevo:"
+        , "alarg", "Hacé un poco más largo y detallado el siguiente texto (más o menos el doble de largo, no más), manteniendo el estilo y el idioma. Respondé solo con el texto nuevo:"
+        , "corr", "Corregí la ortografía y la gramática del siguiente texto sin cambiar el estilo. Respondé solo con el texto corregido:"
+        , "formal", "Reescribí el siguiente texto con un tono más formal, en el mismo idioma. Respondé solo con el texto nuevo:"
+        , "inform", "Reescribí el siguiente texto con un tono más informal y cercano, en el mismo idioma. Respondé solo con el texto nuevo:"
+        , "amable", "Reescribí el siguiente texto con un tono más amable, en el mismo idioma. Respondé solo con el texto nuevo:"
+        , "direct", "Reescribí el siguiente texto de forma más directa y clara, en el mismo idioma. Respondé solo con el texto nuevo:")
+    static MenuIA(x) {
+        I := ObjBindMethod(this, "I"), F := (k) => () => this.IA(k), g := this.ClaveIA() != ""
+        L := [I("Resumir", "", F("resum")), I("Acortar", "", F("acort")), I("Corregir ortografía y gramática", "", F("corr")), "-"
+            , I("Reescribir", "", F("reesc")), I("Hacer más largo", "", F("alarg")), I("Cambiar tono", "›", () => this.MenuTono(x)), "-"
+            , I(g ? "Con Gemini, adentro del Bloc" : "Con IA gratis, sin cuenta", "", 0, true, false)]
+        if !g
+            L.Push(I("Si falla, abrir Copilot", "", () => (this.iaSitio := "Copilot", this.GuardaCfg()), this.iaSitio = "Copilot"), I("Si falla, abrir ChatGPT", "", () => (this.iaSitio := "ChatGPT", this.GuardaCfg()), this.iaSitio = "ChatGPT"))
+        L.Push(I(g ? "Clave de Gemini…" : "Más rápido con Gemini (opcional)…", "", () => this.PideClave()))
+        this.Menu("ia", x - 220, 76, L, 280)
+    }
+    static MenuTono(x) {
+        I := ObjBindMethod(this, "I"), F := (k) => () => this.IA(k)
+        this.Menu("iat", x - 220, 76, [I("Más formal", "", F("formal")), I("Más informal", "", F("inform")), I("Más amable", "", F("amable")), I("Más directo", "", F("direct"))], 250)
+    }
+    ; el texto con el que se trabaja: lo seleccionado o todo
+    static TextoIA(&a, &b) {
+        t := this.Doc, q := t.Sel, a := q[1], b := q[2]
+        if (b <= a)
+            a := 0, b := t.Largo()
+        s := q[2] > q[1] ? (t.Rico ? Rico.Fuente(t, a, b) : t.Rango(a, b)) : t.Origen()
+        return Trim(StrReplace(s, "`r", "`n"), " `t`n")
+    }
+    static IA(k) {
+        t := this.Doc, s := this.TextoIA(&a, &b)
+        if (s = "")
+            return this.Aviso("Escribí algo o seleccioná un texto primero")
+        if (this.ClaveIA() != "")                           ; con clave: Gemini, adentro del Bloc
+            return this.Gemini(k, s, t, a, b)
+        return this.Polli(k, s, t, a, b)                    ; sin clave: Pollinations, gratis y sin cuenta
+    }
+    ; sin IA en línea: reglas sin internet, o el navegador
+    static Local(k, s, t, a, b) {
+        if (k = "resum" || k = "acort" || k = "corr") {
+            r := k = "resum" ? Escribe.Resume(s) : k = "acort" ? Escribe.Acorta(s) : Escribe.Corrige(s)
+            if (r = "")
+                return this.Aviso(k = "resum" ? "El texto es muy corto para resumirlo sin IA" : "No encontré nada para cambiar")
+            if (r == s)
+                return this.Aviso("No encontré nada para cambiar")
+            return this.MuestraIA(k, r, t, a, b, "sin internet")
+        }
+        p := Tr(this.pedidos[k]) "`n`n" s, base := this.iaSitio = "ChatGPT" ? "https://chatgpt.com/" : "https://copilot.microsoft.com/", u := base "?q=" this.UrlCod(p)
+        if (StrLen(u) > 6000) {                             ; muy largo para la dirección: va copiado
+            A_Clipboard := StrReplace(p, "`n", "`r`n")
+            try Run(base)
+            return this.Aviso(Tr("El texto es largo: quedó copiado. Pegalo con Ctrl+V en") " " this.iaSitio)
+        }
+        try Run(u)
+        catch
+            return this.Aviso("No se pudo abrir el navegador")
+        this.Aviso(Tr("Se abrió") " " this.iaSitio " " Tr("con tu texto. Copiá la respuesta y pegala acá"))
+    }
+    static titIA := Map("resum", "Resumen", "acort", "Texto más corto", "corr", "Texto corregido", "reesc", "Texto reescrito", "alarg", "Texto más largo", "formal", "Tono más formal", "inform", "Tono más informal", "amable", "Tono más amable", "direct", "Más directo")
+    ; muestra la respuesta, con botones para usarla
+    static MuestraIA(k, r, t, a, b, por) {
+        largo := t.Largo(), r := StrReplace(StrReplace(r, "`r`n", "`n"), "`r", "`n")
+        usa(modo) {
+            if !(t == this.Doc && t.Largo() = largo)        ; el texto cambió mientras tanto: va donde está el cursor
+                q := t.Sel, a := q[1], b := q[2]
+            if (modo = 1)
+                this.MeteMd(t, a, b, r)
+            else
+                f := t.Fin(b), this.MeteMd(t, f, f, (t.Inicio(f) = f ? "" : "`n`n") r)
+        }
+        ve := Trim(r, "`n")
+        this.pop := 0, this.vista := "edit", this.Pregunta(Tr(this.titIA[k]) " · " Tr(por), ve
+            , [["Reemplazar", () => usa(1)], ["Agregar abajo", () => usa(2)], ["Copiar", () => (A_Clipboard := StrReplace(r, "`n", "`r`n"), this.Aviso("Copiado"))], ["Cerrar", 0]])
+        this.dlg.ancho := 640, this.dlg.simple := true
+    }
+    ; escribe un texto que puede traer Markdown: en la vista con formato se convierte
+    static MeteMd(t, a, b, s) {
+        s := StrReplace(s, "`n", "`r")
+        if (t.Rico && Rico.EsMd(s)) {
+            st := {cerca: false}, ls := [], orl := StrSplit(s, "`r"), i := 0
+            while (++i <= orl.Length)
+                if (!st.cerca && (fi := Rico.LeeMd(orl, i, &fin))) {
+                    for o in fi
+                        ls.Push(o)
+                    i := fin
+                } else
+                    ls.Push(Rico.Analiza(orl[i], st))
+            if ls[-1].HasOwnProp("fila")
+                ls.Push({r: [], h: 0, raw: 0})
+            t.PonSel(Rico.Pone(t, a, b, ls))
+        } else
+            t.PonSel(a, b, false), t.Mete(s), t.PonSel(a + StrLen(s))
+        this.Refresca()
+    }
+    ; ── Gemini: con la clave de la persona, desde Google AI Studio ──
+    static ClaveIA() {
+        static ya := "", cl := ""
+        e := IniRead(this.dir "\config.ini", "general", "gemini", "")
+        if (e == ya)
+            return cl
+        ya := e, cl := e = "" ? "" : Cripto.Abre(e)
+        return cl
+    }
+    static PideClave() {
+        this.eds["gkey"] := Ed(""), e := this.eds["gkey"], hay := this.ClaveIA() != ""
+        ok() {
+            k := Trim(this.eds["gkey"].t)
+            if (k = "")
+                return this.Aviso("Pegá la clave en el campo")
+            if !RegExMatch(k, "^[A-Za-z0-9_.\-]{20,400}$")   ; «AIza…» (las viejas) o «AQ.…» (las nuevas)
+                return this.Mensaje("Esa no parece una clave de Gemini", "Las claves de Google AI Studio son una sola palabra larga, sin espacios, que empieza con «AQ.» o con «AIza».")
+            try IniWrite(Cripto.Guarda(k), this.dir "\config.ini", "general", "gemini")
+            this.Aviso("Clave guardada: el lápiz ahora usa Gemini")
+        }
+        bot := [["Guardar", ok], ["Conseguir una clave", () => (Run("https://aistudio.google.com/apikey"), SetTimer(() => this.PideClave(), -300))]]
+        if hay
+            bot.Push(["Quitar la clave", () => (IniDelete(this.dir "\config.ini", "general", "gemini"), this.Aviso("Se quitó la clave"))])
+        bot.Push(["Cancelar", 0])
+        this.pop := 0, this.Pregunta("Gemini adentro del Bloc", "Con una clave gratis de Google AI Studio, el lápiz resume, corrige y reescribe sin abrir el navegador. No pide tarjeta: tiene un límite por día y nunca cobra solo. El texto que elegís se manda a Google, y en el plan gratis Google puede usarlo para mejorar sus modelos. La clave queda guardada cifrada en esta PC.", bot, "gkey", [["gkey", hay ? "Ya tenés una clave guardada. Para cambiarla, pegá otra:" : "Pegá acá tu clave:"]])
+        this.dlg.ancho := 560
+    }
+    static sinPensar := false                               ; «pensar poco» hace que Gemini conteste más rápido; si un modelo no lo acepta, se saca
+    static modelosG := ["gemini-flash-latest", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"], http := 0, httpT := 0, httpQ := 0
+    static urlsP := ["https://text.pollinations.ai/openai", "https://gen.pollinations.ai/v1/chat/completions"]
+    static Gemini(k, s, t, a, b) => this.Pide({prov: "g", k: k, s: s, t: t, a: a, b: b, m: 1, via: 1, log: ""})
+    static Polli(k, s, t, a, b) => this.Pide({prov: "p", k: k, s: s, t: t, a: a, b: b, m: 1, via: 1, log: ""})
+    ; vía 1: la conexión de Windows que usa el navegador (respeta proxy y VPN); vía 2: WinHTTP
+    static Pide(q) {
+        if (this.http && q.log = "")
+            return this.Aviso(Tr("Todavía estoy esperando la respuesta anterior"))
+        ins := (q.t.md ? "Si el texto usa Markdown, mantené ese formato." : "Respondé en texto plano, sin Markdown, sin asteriscos ni numerales.") " Respondé siempre en el mismo idioma que el texto original. No agregues comentarios ni explicaciones antes o después."
+        pe := Tr(this.pedidos[q.k]) "`n`n" q.s
+        if (q.prov = "g") {
+            url := "https://generativelanguage.googleapis.com/v1beta/models/" this.modelosG[q.m] ":generateContent"
+            cuerpo := '{"systemInstruction":{"parts":[{"text":' Escribe.Json(ins) '}]},"contents":[{"parts":[{"text":' Escribe.Json(pe) '}]}]' (this.sinPensar ? "" : ',"generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}') '}'
+        } else
+            url := this.urlsP[q.m], cuerpo := '{"model":"openai","private":true,"messages":[{"role":"system","content":' Escribe.Json(ins) '},{"role":"user","content":' Escribe.Json(pe) '}]}'
+        try {
+            h := ComObject(q.via = 1 ? "Msxml2.XMLHTTP.6.0" : "WinHttp.WinHttpRequest.5.1"), h.Open("POST", url, true)
+            if (q.via = 2)
+                h.SetTimeouts(15000, 15000, 40000, 40000)
+            h.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
+            if (q.prov = "g")
+                h.SetRequestHeader("x-goog-api-key", this.ClaveIA())
+            b8 := Buffer(StrPut(cuerpo, "UTF-8") - 1), StrPut(cuerpo, b8, "UTF-8")
+            arr := ComObjArray(0x11, b8.Size), pd := NumGet(ComObjValue(arr) + 8 + A_PtrSize, "ptr"), DllCall("RtlMoveMemory", "ptr", pd, "ptr", b8, "ptr", b8.Size)
+            h.Send(arr)
+        } catch as e
+            return this.FallaRed(q, Trim(e.Message, " `r`n"))
+        this.http := h, this.httpT := A_TickCount, this.httpQ := q
+        this.Aviso(q.prov = "g" ? "Gemini está escribiendo…" : "La IA está escribiendo…"), SetTimer(ObjBindMethod(this, "MiraIA"), 150)
+    }
+    static Otra(q, cambios) {                               ; el mismo pedido, con algo cambiado
+        n := {}
+        for k, v in q.OwnProps()
+            n.%k% := v
+        for k, v in cambios.OwnProps()
+            n.%k% := v
+        n.log := n.log = "" ? " " : n.log
+        return this.Pide(n)
+    }
+    ; no hubo conexión: prueba por la otra vía, después otra opción, y recién ahí avisa
+    static FallaRed(q, err) {
+        this.http := 0
+        q.log := Trim(q.log) "`n· " (q.via = 1 ? "Windows" : "WinHTTP") ", " (q.prov = "g" ? this.modelosG[q.m] : "Pollinations " q.m) ": " err
+        if (q.via = 1)
+            return this.Otra(q, {via: 2})
+        if (q.prov = "p")
+            return q.m < this.urlsP.Length ? this.Otra(q, {m: q.m + 1, via: 1}) : this.SinPolli(q)
+        if (q.m < 3)
+            return this.Otra(q, {m: 3, via: 1})
+        this.FinAviso()
+        this.Mensaje("No se pudo hablar con Gemini", Tr("Probé de varias formas y Google no contestó. Fijate que abra aistudio.google.com en el navegador. Si tenés un antivirus, VPN o firewall, puede estar frenando al Bloc.") "`n" q.log)
+    }
+    static SinPolli(q) {                                    ; Pollinations no anduvo: queda lo de siempre
+        this.http := 0, this.FinAviso(), this.Local(q.k, q.s, q.t, q.a, q.b)
+    }
+    static MiraIA() {
+        h := this.http, q := this.httpQ
+        if !h
+            return SetTimer(, 0)
+        listo := false, err := ""
+        try listo := q.via = 1 ? h.readyState = 4 : h.WaitForResponse(0)
+        catch as e
+            err := Trim(e.Message, " `r`n")
+        seg := (A_TickCount - this.httpT) // 1000
+        if (err = "" && !listo) {
+            if (A_TickCount - this.httpT > 2500 && this.avisoT = "")
+                this.Aviso(q.prov = "g" ? "Gemini está escribiendo…" : "La IA está escribiendo…")
+            if (seg < 30)
+                return
+            try h.Abort()
+            err := Tr("no contestó en") " " seg " s"
+        }
+        if (err = "")
+            try st := h.Status
+            catch as e
+                err := Trim(e.Message, " `r`n")
+        if (err = "" && st >= 12000)                        ; códigos de red de Windows (12002 = tiempo agotado, 12007 = no encontró el servidor…)
+            err := Tr("error de red") " " st " (" seg " s)"
+        if (err != "")
+            return (SetTimer(, 0), this.FallaRed(q, err))
+        SetTimer(, 0), this.http := 0
+        cuerpo := ""
+        try cuerpo := Escribe.Utf8(h.ResponseBody)
+        return q.prov = "g" ? this.RespG(q, st, cuerpo) : this.RespP(q, st, cuerpo)
+    }
+    static RespP(q, st, cuerpo) {
+        if (st = 429) {
+            this.FinAviso()
+            return this.Mensaje("Esperá unos segundos", "Sin cuenta, la IA gratis acepta un pedido cada 15 segundos más o menos. Probá de nuevo en un ratito.")
+        }
+        if (st != 200)
+            return q.m < this.urlsP.Length ? this.Otra(q, {m: q.m + 1, via: 1}) : this.SinPolli(q)
+        r := SubStr(LTrim(cuerpo), 1, 1) = "{" ? Escribe.Campo(cuerpo, "content") : cuerpo
+        if (i := RegExMatch(r, "si)\n\s*-{3,}[^\n]*\n.*pollinations"))   ; a veces agrega un aviso propio al final
+            r := SubStr(r, 1, i - 1)
+        r := RegExReplace(r, "i)\n[^\n]*pollinations\.ai[^\n]*\s*$")
+        if (Trim(r, " `t`r`n") = "")
+            return q.m < this.urlsP.Length ? this.Otra(q, {m: q.m + 1, via: 1}) : this.SinPolli(q)
+        this.FinAviso(), this.MuestraIA(q.k, Trim(r, " `t`r`n"), q.t, q.a, q.b, "IA gratis")
+    }
+    static RespG(q, st, cuerpo) {
+        if (st = 400 && !this.sinPensar && InStr(cuerpo, "hinking"))
+            return (this.sinPensar := true, this.Otra(q, {}))
+        if ((st = 404 || st = 429 || st = 503) && q.m < this.modelosG.Length)   ; no está, sin cupo u ocupado: prueba el siguiente (cada uno tiene su límite)
+            return this.Otra(q, {m: q.m + 1})
+        if (st != 200) {
+            this.FinAviso(), msg := Escribe.Campo(cuerpo, "message")
+            return this.Mensaje("Gemini no pudo responder", st = 429 ? Tr("Llegaste al límite gratis de Gemini por ahora. El límite de cada día se renueva a la madrugada. Mientras tanto, Resumir, Acortar y Corregir siguen andando sin internet si quitás la clave.")
+                : st = 400 || st = 401 || st = 403 ? Tr("Google no aceptó la clave. Revisala en el lápiz → Clave de Gemini.") "`n`n" msg : Tr("Google respondió con el código") " " st ".`n`n" msg)
+        }
+        r := Escribe.Textos(cuerpo)
+        if (Trim(r) = "")
+            return (this.FinAviso(), this.Mensaje("Gemini no pudo responder", "La respuesta llegó vacía. Probá de nuevo o con otro texto."))
+        this.FinAviso(), this.MuestraIA(q.k, Trim(r, " `t`r`n"), q.t, q.a, q.b, "Gemini")
+    }
+    static UrlCod(s) {
+        b := Buffer(StrPut(s, "UTF-8")), StrPut(s, b, "UTF-8"), r := ""
+        loop b.Size - 1 {
+            c := NumGet(b, A_Index - 1, "uchar")
+            r .= (c >= 0x30 && c <= 0x39 || c >= 0x41 && c <= 0x5A || c >= 0x61 && c <= 0x7A || c = 0x2D || c = 0x2E || c = 0x5F || c = 0x7E) ? Chr(c) : Format("%{:02X}", c)
+        }
+        return r
+    }
     static FechaHora(*) => this.Doc.Mete(FormatTime(, "HH:mm dd/MM/yyyy"))
     static Cmd(k, *) {
         t := this.Doc
@@ -4727,7 +5539,11 @@ class App {
                     if (k = "cortar" && !(t.Rico && Rico.VaciaSel(t)))
                         t.Mete("")
                 }
-            case "pegar", "pegart": (t.Rico) ? Rico.Pega(t, k = "pegart") : t.S(0x440, 13)
+            case "pegar", "pegart":
+                ; en una pestaña nueva y vacía, si lo que se pega es Markdown, pasa sola a Markdown
+                if (k = "pegar" && !t.md && t.ruta = "" && !t.Largo() && Rico.EsMd(A_Clipboard))
+                    this.PasaMd(), t := this.Doc
+                (t.Rico) ? Rico.Pega(t, k = "pegart") : t.S(0x440, 13)
             case "borrar": t.Mete("")
             case "todo": t.PonSel(0, -1, false)
         }
@@ -4815,12 +5631,19 @@ class App {
     static Busca1(d := 1, *) {                              ; siguiente (1) o anterior (-1), dando la vuelta
         if (!this.buscar && this.eds["busca"].t = "")
             return this.AbreBusca()
-        t := this.Doc, q := t.Sel, vuelta := false
+        t := this.Doc, q := t.Sel, vuelta := false, n := this.hojas.Length
         try {
-            if (d > 0)
-                m := this.Halla(t, q[2]), (m ? 0 : (m := this.Halla(t, 0), vuelta := true))
-            else
-                m := this.HallaAtras(t, q[1]), (m ? 0 : (m := this.HallaAtras(t, -1), vuelta := true))
+            m := d > 0 ? this.Halla(t, q[2]) : this.HallaAtras(t, q[1])
+            if (!m && this.bTod && n > 1)                   ; sigue en la próxima pestaña que lo tenga
+                loop n - 1 {
+                    i := Mod(this.act - 1 + (d > 0 ? A_Index : n - A_Index), n) + 1, h := this.hojas[i]
+                    if (mm := d > 0 ? this.Halla(h, 0) : this.HallaAtras(h, -1)) {
+                        this.VeHoja(i), h.PonSel(mm[1], mm[1] + mm[2]), this.Centra(h), this.Aviso(Tr("Encontrado en") " «" Tr(h.tit) "»"), this.Cuenta(), this.Refresca()
+                        return
+                    }
+                }
+            if !m
+                m := d > 0 ? this.Halla(t, 0) : this.HallaAtras(t, -1), vuelta := true
         } catch
             return this.Aviso("La expresión regular tiene un error")
         if !m
@@ -4839,7 +5662,7 @@ class App {
     static AltoLinea(t) {
         if t.md
             return Round(this.tamF * this.dpi / 72 * this.zoomT / 100 * 1.3)
-        f := t.S(0xCE), n := t.S(0xBA)
+        f := t.S(0xCE), n := t.Lineas()
         base := Round(this.tamF * this.dpi / 72 * this.zoomT / 100 * 1.25)
         ; con un Enter al final, Windows ubica el último renglón vacío a la misma altura que el de arriba: esa medida no sirve
         if (f + 1 < n && (d := Abs(t.Y(t.S(0xBB, f + 1)) - t.Y(t.S(0xBB, f)))) > base * 0.6)
@@ -4866,6 +5689,14 @@ class App {
                 k := A_Index
         n := L.Length
         this.bCuenta := !n ? "Sin resultados" : (k ? k " de " : "") (n >= 5000 ? "más de 5000" : n) (k ? "" : n = 1 ? " resultado" : " resultados")
+        if (this.bTod && this.hojas.Length > 1) {           ; y cuántos hay en las otras pestañas
+            o := 0
+            for h in this.hojas
+                if (h != t && h.Largo() < 3000000)
+                    try o += this.Todas(h, 5000).Length
+            if o
+                this.bCuenta := Tr(this.bCuenta) " · " o " " Tr(o = 1 ? "en otra pestaña" : "en otras pestañas")
+        }
     }
     static Nuevo(m) {                                       ; texto de reemplazo. Con expresión regular acepta $1, \n y \t
         s := this.eds["reemp"].t
@@ -4922,16 +5753,19 @@ class App {
     }
 
     ; ── Preguntas dentro de la ventana ─────────────────────────────────
-    static Pregunta(tit, txt, bot, campo := "", campos := 0) {
+    ; filas (opcional): {t, op, id, v} botones para elegir uno, o {t, par: [[id, título], [id, título]]} dos campos lado a lado
+    static Pregunta(tit, txt, bot, campo := "", campos := 0, filas := 0) {
         if (this.vista != "edit")
             this.vista := "edit"
-        this.pop := 0, this.dlg := {tit: tit, txt: txt, bot: bot, campo: campo, campos: campos ? campos : campo = "" ? [] : [[campo, ""]], cur: 1}, this.foco := campo, this.parpadeo := true, this.Refresca()
+        this.scr["dlgtxt"] := 0, this.pop := 0, this.dlg := {tit: tit, txt: txt, bot: bot, campo: campo, campos: campos ? campos : campo = "" ? [] : [[campo, ""]], cur: 1, filas: filas}, this.foco := campo, this.parpadeo := true, this.Refresca()
     }
     static Mensaje(tit, txt) => this.Pregunta(tit, txt, [["Aceptar", 0]])
     static Responde(i, *) {
         if !this.dlg
             return
-        f := this.dlg.bot[i][2], this.dlg := 0, this.foco := ""
+        f := this.dlg.bot[i][2], this.SueltaPrevia(this.dlg), this.dlg := 0, this.foco := ""
+        if this.lim.Has("dlgtxt")
+            this.lim.Delete("dlgtxt")
         if f
             f.Call()
         this.Refresca()
@@ -5012,8 +5846,161 @@ class App {
     }
 
     ; ── Imprimir ───────────────────────────────────────────────────────
+    ; antes de imprimir: qué va en cada hoja. Viene como está en Ajustes y vale solo para esta vez
     static Imprime(*) {
+        cab := {sw: "Nombre del archivo arriba", v: this.impCab}, pag := {sw: "Número de página abajo", v: this.impPag}, par := {sw: "Columnas de las tablas del mismo ancho", v: true}
+        ya() {
+            a := this.impCab, b := this.impPag, this.impCab := cab.v, this.impPag := pag.v, this.tabPar := par.v
+            try this.ImprimeYa()
+            finally this.impCab := a, this.impPag := b
+        }
+        vp() {
+            a := this.impCab, b := this.impPag, this.impCab := cab.v, this.impPag := pag.v, this.tabPar := par.v
+            try this.Previa(cab.v, pag.v, par.v)
+            finally this.impCab := a, this.impPag := b
+        }
+        fs := [cab, pag]
+        if (this.Doc.Rico && this.Doc.hayT)                 ; solo si hay tablas
+            fs.Push(par)
+        this.Pregunta("Imprimir", "", [["Imprimir", ya], ["Vista previa", vp], ["Cancelar", 0]], "", 0, fs)
+    }
+    ; ── Vista previa: cada hoja se dibuja en una imagen, igual que en la impresora ──
+    static Previa(cab, pag, par) {
+        if (this.papel || this.orient)
+            this.AplicaPapel()
+        else if !this.devm
+            this.PapelImpresora()
+        n := 0, DllCall("winspool.drv\GetDefaultPrinterW", "ptr", 0, "uint*", &n)
+        if !n
+            return this.Mensaje("Vista previa", "Para la vista previa hace falta tener una impresora instalada.")
+        nb := Buffer(n * 2, 0), DllCall("winspool.drv\GetDefaultPrinterW", "ptr", nb, "uint*", &n)
+        dm := this.devm ? DllCall("GlobalLock", "ptr", this.devm, "ptr") : 0
+        dc := DllCall("CreateDCW", "wstr", "WINSPOOL", "ptr", nb, "ptr", 0, "ptr", dm, "ptr")
+        (this.devm) ? DllCall("GlobalUnlock", "ptr", this.devm) : 0
+        if !dc
+            return this.Mensaje("Vista previa", "Windows no pudo preparar la impresora.")
+        C2 := (i) => this.Caps(dc, i), an := C2(110) * 1440 // C2(88), al := C2(111) * 1440 // C2(90)   ; hoja en twips
+        rc := Buffer(16, 0), NumPut("int", 0, "int", 0, "int", an * 2540 // 1440, "int", al * 2540 // 1440, rc), hojas := []
+        try this.Paginas(this.Doc, dc, () => this.pdc := DllCall("CreateEnhMetaFileW", "ptr", dc, "ptr", 0, "ptr", rc, "ptr", 0, "ptr"), () => (hojas.Push(DllCall("CloseEnhMetaFile", "ptr", this.pdc, "ptr")), this.pdc := 0))
+        this.pdc := 0, DllCall("DeleteDC", "ptr", dc)
+        if !hojas.Length
+            return this.Mensaje("Vista previa", "No se pudo armar la vista previa.")
+        imp() {
+            a := this.impCab, b := this.impPag, this.impCab := cab, this.impPag := pag, this.tabPar := par
+            try this.ImprimeYa()
+            finally this.impCab := a, this.impPag := b
+        }
+        this.pop := 0, this.vista := "edit", this.dlg := {tit: "Vista previa", txt: "", bot: [["Imprimir", imp], ["Cerrar", 0]], campo: "", campos: [], cur: 1, filas: 0, prev: {hojas: hojas, img: Map(), i: 1, an: an, al: al, z: 1, ox: 0}}, this.scr["prev"] := 0
+        this.foco := "", this.Refresca()
+    }
+    static SueltaPrevia(q) {                                ; libera las imágenes de las hojas
+        if !(q && q.HasOwnProp("prev"))
+            return
+        for k, im in q.prev.img
+            DllCall("gdiplus\GdipDisposeImage", "ptr", im)
+        if (q.prev.HasOwnProp("bm") && q.prev.bm)
+            DllCall("gdiplus\GdipDisposeImage", "ptr", q.prev.bm)
+        for h in q.prev.hojas
+            DllCall("DeleteEnhMetaFile", "ptr", h)
+        if this.lim.Has("prev")
+            this.lim.Delete("prev")
+    }
+    static zPrev := [1, 1.25, 1.5, 2, 2.5, 3, 4]
+    ; dibuja la hoja una sola vez por tamaño (dibujar el EMF en cada repintado era lo que trababa)
+    static HojaLista(v, pw, ph) {
+        w := Round(pw * Gfx.esc), h := Round(ph * Gfx.esc), c := v.i "|" w "|" h
+        if (v.HasOwnProp("bk") && v.bk = c)
+            return v.bm
+        if (v.HasOwnProp("bm") && v.bm)
+            DllCall("gdiplus\GdipDisposeImage", "ptr", v.bm), v.bm := 0
+        if !v.img.Has(v.i)
+            DllCall("gdiplus\GdipCreateMetafileFromEmf", "ptr", v.hojas[v.i], "int", 0, "ptr*", &im := 0), v.img[v.i] := im
+        if (!v.img[v.i] || w < 1 || h < 1)
+            return 0
+        DllCall("gdiplus\GdipCreateBitmapFromScan0", "int", w, "int", h, "int", 0, "int", 0xE200B, "ptr", 0, "ptr*", &bm := 0)
+        if !bm
+            return 0
+        DllCall("gdiplus\GdipGetImageGraphicsContext", "ptr", bm, "ptr*", &g := 0)
+        DllCall("gdiplus\GdipGraphicsClear", "ptr", g, "uint", 0xFFFFFFFF)
+        DllCall("gdiplus\GdipSetSmoothingMode", "ptr", g, "int", 4), DllCall("gdiplus\GdipSetTextRenderingHint", "ptr", g, "int", 4), DllCall("gdiplus\GdipSetInterpolationMode", "ptr", g, "int", 7)
+        DllCall("gdiplus\GdipDrawImageRectI", "ptr", g, "ptr", v.img[v.i], "int", 0, "int", 0, "int", w, "int", h)
+        DllCall("gdiplus\GdipDeleteGraphics", "ptr", g)
+        v.bm := bm, v.bk := c
+        return bm
+    }
+    static ZoomPrevia(d, *) {                               ; d: +1 / -1 un paso, 0 vuelve a la hoja entera
+        if !((q := this.dlg) && q.HasOwnProp("prev"))
+            return
+        v := q.prev, z0 := v.z, L := this.zPrev, i := 1
+        for z in L
+            if (z <= v.z + 0.001)
+                i := A_Index
+        v.z := d = 0 ? 1 : L[Max(1, Min(L.Length, i + d))]
+        if (v.z != z0 && v.HasOwnProp("area")) {            ; mantiene centrado lo que se estaba mirando
+            a := v.area, f := v.z / z0
+            v.ox := (v.ox + a[3] / 2) * f - a[3] / 2, this.scr["prev"] := (this.scr.Get("prev", 0) + a[4] / 2) * f - a[4] / 2
+        }
+        this.Refresca()
+    }
+    static ArrastraPrevia(x0, y0, *) {
+        v := this.dlg.prev, ox := v.ox, oy := this.scr.Get("prev", 0)
+        this.arrastre := (mx, my) => (v.ox := ox - (mx - x0), this.scr["prev"] := oy - (my - y0))
+    }
+    static HojaPrevia(d, *) {
+        if ((q := this.dlg) && q.HasOwnProp("prev"))
+            q.prev.i := Max(1, Min(q.prev.hojas.Length, q.prev.i + d)), this.scr["prev"] := 0, this.Refresca()
+    }
+    static PintaPrevia(W, H) {
+        P := Tema.P, q := this.dlg, v := q.prev
+        Gfx.Caja(0, 0, W, H, 0, P.oscuro ? 0x90000000 : 0x60000000), this.Hit("dlg.fondo", 0, 0, W, H)
+        x := 30, y := 20, an := W - 60, al := H - 40, this.Sombra(x, y, an, al)
+        Gfx.Texto(q.tit, x + 24, y + 16, 300, 30, 18, P.texto, 0, "s")
+        Gfx.TextoC(Tr("Hoja") " " v.i " " Tr("de") " " v.hojas.Length, x + 24, y + 46, 300, 22, 13, P.texto2)
+        ax := x + 70, ay := y + 78, aw := an - 140, ah := al - 78 - 74
+        k := Min(aw / v.an, ah / v.al) * v.z, pw := v.an * k, ph := v.al * k
+        mx := Max(0, pw - aw), my := Max(0, ph - ah), v.ox := Max(0, Min(mx, v.ox)), this.scr["prev"] := Max(0, Min(my, this.scr.Get("prev", 0)))
+        this.lim["prev"] := {x: ax, y: ay, w: aw, h: ah, max: my}, v.area := [ax, ay, aw, ah, mx, my]
+        px := pw <= aw ? ax + (aw - pw) / 2 : ax - v.ox, py := ph <= ah ? ay + (ah - ph) / 2 : ay - this.scr["prev"]
+        this.Clip(ax - 6, ay, aw + 12, ah)
+        Gfx.Caja(px + 3, py + 4, pw, ph, 0, 0x40000000), Gfx.Caja(px, py, pw, ph, 0, 0xFFFFFFFF)
+        if (bm := this.HojaLista(v, pw, ph)) {              ; la hoja ya dibujada: moverla o repintar es solo copiar
+            DllCall("gdiplus\GdipGetInterpolationMode", "ptr", Gfx.g, "int*", &im0 := 0), DllCall("gdiplus\GdipSetInterpolationMode", "ptr", Gfx.g, "int", 5)
+            DllCall("gdiplus\GdipDrawImageRect", "ptr", Gfx.g, "ptr", bm, "float", px, "float", py, "float", pw, "float", ph)
+            DllCall("gdiplus\GdipSetInterpolationMode", "ptr", Gfx.g, "int", im0)
+        }
+        this.ClipFin()
+        if (mx || my)                                       ; con zoom: se arrastra la hoja con el mouse
+            this.Hit("dlg.hoja", ax, ay, aw, ah, 0, ObjBindMethod(this, "ArrastraPrevia"))
+        this.Barra("prev")
+        ; zoom: − 100 % +, y «Hoja entera»
+        zx := x + 24, zy := y + al - 54
+        for b in [["dlg.zm", "−", -1], ["dlg.zp", "+", 1]] {
+            bx := zx + (A_Index = 1 ? 0 : 124)
+            this.Fondo(b[1], bx, zy, 38, 34, 6, P.num), Gfx.Borde(bx, zy, 38, 34, 6, P.borde)
+            Gfx.Texto(b[2], bx, zy - 2, 38, 34, 18, P.texto, 1), this.Hit(b[1], bx, zy, 38, 34, ObjBindMethod(this, "ZoomPrevia", b[3]))
+        }
+        Gfx.Texto(Round(v.z * 100) " %", zx + 40, zy - 1, 82, 34, 13.5, P.texto, 1)
+        if (v.z != 1) {
+            this.Fondo("dlg.zf", zx + 172, zy, 120, 34, 6, P.num), Gfx.Borde(zx + 172, zy, 120, 34, 6, P.borde)
+            Gfx.Texto(Tr("Hoja entera"), zx + 172, zy - 1, 120, 34, 13, P.texto, 1), this.Hit("dlg.zf", zx + 172, zy, 120, 34, ObjBindMethod(this, "ZoomPrevia", 0))
+        }
+        if (v.i > 1)
+            this.BIcono("dlg.ant", x + 18, ay + ah / 2 - 22, 40, 44, "izq", ObjBindMethod(this, "HojaPrevia", -1), false, 20)
+        if (v.i < v.hojas.Length)
+            this.BIcono("dlg.sig", x + an - 58, ay + ah / 2 - 22, 40, 44, "der", ObjBindMethod(this, "HojaPrevia", 1), false, 20)
+        bx := x + an - 24 - 2 * 130 - 8
+        for b in q.bot {
+            id := "dlg" A_Index, pr := A_Index = 1
+            this.Fondo(id, bx, y + al - 54, 130, 34, 6, pr ? P.acento : P.num)
+            Gfx.Borde(bx, y + al - 54, 130, 34, 6, A_Index = q.cur ? P.texto : P.borde, A_Index = q.cur ? 1.6 : 1)
+            Gfx.Texto(b[1], bx, y + al - 55, 130, 34, 13.5, pr ? P.enAcento : P.texto, 1, pr ? "s" : "n")
+            this.Hit(id, bx, y + al - 54, 130, 34, ObjBindMethod(this, "Responde", A_Index)), bx += 138
+        }
+    }
+    static ImprimeYa() {
         this.pop := 0, this.Refresca()
+        if (this.papel || this.orient)
+            this.AplicaPapel()
         pd := Buffer(120, 0), NumPut("uint", 120, pd), NumPut("ptr", this.hwnd, pd, 8), NumPut("uint", 0x100 | 4 | 8 | 0x40000, pd, 40), NumPut("ushort", 1, pd, 52)
         if this.devm
             NumPut("ptr", this.Copia(this.devm), pd, 16)
@@ -5034,27 +6021,73 @@ class App {
                 DllCall("GlobalFree", "ptr", h)
         this.Aviso(bien ? "Enviado a la impresora" : "No se pudo imprimir")
     }
-    static devm := 0
+    static devm := 0, tabPar := true, pdc := 0
     static Copia(h) {                                       ; duplica un bloque de memoria de Windows
         n := DllCall("GlobalSize", "ptr", h, "ptr"), c := DllCall("GlobalAlloc", "uint", 2, "ptr", n, "ptr")
         DllCall("RtlMoveMemory", "ptr", DllCall("GlobalLock", "ptr", c, "ptr"), "ptr", DllCall("GlobalLock", "ptr", h, "ptr"), "ptr", n)
         DllCall("GlobalUnlock", "ptr", c), DllCall("GlobalUnlock", "ptr", h)
         return c
     }
+    ; papeles que se ofrecen: nombre y código de Windows. Oficio es el de 8½ × 13 pulgadas
+    static papeles := [["Carta", 1], ["A4", 9], ["Oficio", 14], ["Legal", 5]]
     static ConfiguraPag(*) {
-        this.pop := 0, this.Refresca(), p := Buffer(128, 0), NumPut("uint", 128, p), NumPut("ptr", this.hwnd, p, 8), NumPut("ptr", this.devm ? this.Copia(this.devm) : 0, p, 16), NumPut("uint", 2 | 8, p, 32)
-        loop 4
-            NumPut("int", this.margen[A_Index], p, 56 + A_Index * 4)
-        if DllCall("comdlg32\PageSetupDlgW", "ptr", p) {
-            loop 4
-                this.margen[A_Index] := NumGet(p, 56 + A_Index * 4, "int")
-            if (h := NumGet(p, 16, "ptr"))
-                (this.devm) ? DllCall("GlobalFree", "ptr", this.devm) : 0, this.devm := h
-            if (h := NumGet(p, 24, "ptr"))
+        m := this.margen
+        for k, v in Map("pmi", m[1], "pms", m[2], "pmd", m[3], "pmf", m[4])
+            this.eds[k] := Ed(Format("{:g}", Round(v / 100, 1)))
+        e := this.eds["pmi"], e.a := 0, e.c := StrLen(e.t)
+        vp := 0, ac := this.papel ? this.papel : this.PapelImpresora()   ; sin elegir todavía: el que usa la impresora
+        for x in this.papeles
+            vp := x[2] = ac ? A_Index : vp
+        pa := {t: "Papel", op: [], id: "papel", v: vp}
+        for x in this.papeles
+            pa.op.Push(x[1])
+        ori := {t: "Orientación", op: ["Vertical", "Horizontal"], id: "orient", v: this.orient = 2 ? 2 : 1}
+        filas := [pa, ori, {t: "Márgenes en milímetros", par: [["pmi", "Izquierdo"], ["pmd", "Derecho"]]}, {t: "", par: [["pms", "Superior"], ["pmf", "Inferior"]]}]
+        ok() {
+            v := []
+            for k in ["pmi", "pms", "pmd", "pmf"] {
+                x := StrReplace(Trim(this.eds[k].t), ",", ".")
+                if (!IsNumber(x) || x < 0 || x > 150)
+                    return this.Aviso("Los márgenes van de 0 a 150 milímetros")
+                v.Push(Round(x * 100))
+            }
+            this.margen := v, this.papel := pa.v ? this.papeles[pa.v][2] : this.papel, this.orient := ori.v, this.AplicaPapel(), this.GuardaCfg(), this.Aviso("Página configurada")
+        }
+        this.Pregunta("Configurar página", "", [["Aceptar", ok], ["Cancelar", 0]], "pmi", [["pmi", ""], ["pmd", ""], ["pms", ""], ["pmf", ""]], filas)
+    }
+    static PapelImpresora() {                               ; código del papel que usa la impresora, o 0
+        if !this.devm {
+            pd := Buffer(120, 0), NumPut("uint", 120, pd), NumPut("ptr", this.hwnd, pd, 8), NumPut("uint", 0x400, pd, 40)
+            if !DllCall("comdlg32\PrintDlgW", "ptr", pd)
+                return 0
+            this.devm := NumGet(pd, 16, "ptr")
+            if (h := NumGet(pd, 24, "ptr"))
                 DllCall("GlobalFree", "ptr", h)
-            this.Aviso("Página configurada")
-        } else if (e := DllCall("comdlg32\CommDlgExtendedError", "uint"))
-            this.Mensaje("No se pudo configurar la página", e = 0x1008 ? "No hay ninguna impresora instalada." : "Windows devolvió el código " e ".")
+            if !this.devm
+                return 0
+        }
+        d := DllCall("GlobalLock", "ptr", this.devm, "ptr"), v := NumGet(d, 72, "uint") & 2 ? NumGet(d, 78, "short") : 0, DllCall("GlobalUnlock", "ptr", this.devm)
+        return v
+    }
+    ; pasa el papel y la orientación elegidos a la configuración de la impresora
+    static AplicaPapel() {
+        if !this.devm {                                     ; la de la impresora predeterminada, sin mostrar nada
+            pd := Buffer(120, 0), NumPut("uint", 120, pd), NumPut("ptr", this.hwnd, pd, 8), NumPut("uint", 0x400, pd, 40)
+            if !DllCall("comdlg32\PrintDlgW", "ptr", pd)
+                return false
+            this.devm := NumGet(pd, 16, "ptr")
+            if (h := NumGet(pd, 24, "ptr"))
+                DllCall("GlobalFree", "ptr", h)
+            if !this.devm
+                return false
+        }
+        d := DllCall("GlobalLock", "ptr", this.devm, "ptr"), c := 0
+        if this.orient
+            NumPut("short", this.orient, d, 76), c |= 1
+        if this.papel
+            NumPut("short", this.papel, d, 78), c |= 2
+        NumPut("uint", NumGet(d, 72, "uint") | c, d, 72), DllCall("GlobalUnlock", "ptr", this.devm)
+        return true
     }
     static Caps(dc, i) => DllCall("GetDeviceCaps", "ptr", dc, "int", i)
     static Paginas(t, dc, abre, cierra) {                   ; copia oculta en negro sobre blanco, para no gastar tinta del tema oscuro
@@ -5073,7 +6106,10 @@ class App {
                 else
                     ls.Push(Rico.Analiza(orl[i], st))
             anT := this.Caps(dc, 110) * 1440 // this.Caps(dc, 88) - Round((this.margen[1] + this.margen[3]) * 1440 / 2540)
-            S(0xB1, 0, -1), Rico.Manda(c, Rico.RtfPapel(ls, Rico.Aspecto(true), anT), 2), n := 0
+            pr := 0
+            if !this.tabPar
+                try pr := Rico.AnchosVistos(t)
+            S(0xB1, 0, -1), Rico.Manda(c, Rico.RtfPapel(ls, Rico.Aspecto(true), anT, pr), 2), n := 0
             p := Buffer(8, 0), S(0x43C, 0, p.Ptr)
             try {
                 q := NumGet(p, "ptr"), tm := ComObjQuery(q, "{8CC497C0-A1DF-11CE-8098-00AA0047BE5D}"), ObjRelease(q)
@@ -5091,14 +6127,15 @@ class App {
             mg[4] := Max(mg[4], 1000)
         fr := Buffer(56, 0), NumPut("ptr", dc, "ptr", dc, fr), i := 0, n := n ? n : t.Largo(), pag := 0
         lf := DllCall("CreateFontW", "int", -Round(9 * C2(90) / 72), "int", 0, "int", 0, "int", 0, "int", 400, "uint", 0, "uint", 0, "uint", 0, "uint", 1, "uint", 0, "uint", 0, "uint", 0, "uint", 0, "wstr", "Segoe UI", "ptr")
+        D() => this.pdc ? this.pdc : dc                     ; en la vista previa se dibuja en una imagen por hoja
         Pie(s, y, modo) {                                   ; texto chico arriba o abajo de cada hoja
-            v := DllCall("SelectObject", "ptr", dc, "ptr", lf, "ptr"), r := Buffer(16)
+            dc0 := dc, dc := D(), v := DllCall("SelectObject", "ptr", dc, "ptr", lf, "ptr"), r := Buffer(16)
             NumPut("int", (mg[1] - ox) * C2(88) // 1440, "int", (y - oy) * C2(90) // 1440, "int", (an - mg[3] - ox) * C2(88) // 1440, "int", (y - oy + 300) * C2(90) // 1440, r)
-            DllCall("SetTextColor", "ptr", dc, "uint", 0x606060), DllCall("SetBkMode", "ptr", dc, "int", 1), DllCall("DrawTextW", "ptr", dc, "wstr", s, "int", -1, "ptr", r, "uint", modo | 0x20 | 0x800 | 0x8000), DllCall("SelectObject", "ptr", dc, "ptr", v)
+            DllCall("SetTextColor", "ptr", dc, "uint", 0x606060), DllCall("SetBkMode", "ptr", dc, "int", 1), DllCall("DrawTextW", "ptr", dc, "wstr", s, "int", -1, "ptr", r, "uint", modo | 0x20 | 0x800 | 0x8000), DllCall("SelectObject", "ptr", dc, "ptr", v), dc := dc0
         }
         while (i < n || !pag) {
             NumPut("int", mg[1] - ox, "int", mg[2] - oy, "int", an - mg[3] - ox, "int", al - mg[4] - oy, "int", 0, "int", 0, "int", an, "int", al, "int", i, "int", -1, fr, 16)
-            abre.Call(), pag++, this.impCab ? Pie(t.nom, mg[2] - 480, 0) : 0, this.impPag ? Pie(Tr("Página " pag), al - mg[4] + 180, 1) : 0
+            abre.Call(), NumPut("ptr", D(), fr, 0), pag++, this.impCab ? Pie(t.nom, mg[2] - 480, 0) : 0, this.impPag ? Pie(Tr("Página " pag), al - mg[4] + 180, 1) : 0
             j := S(0x439, 1, fr.Ptr), cierra.Call()
             if (j <= i)
                 break
@@ -5152,7 +6189,17 @@ class App {
             this.sucio := "todo"
         if (this.sucio = "todo")
             DllCall("InvalidateRect", "ptr", h, "ptr", 0, "int", 0)
-        this.pintando := true, this.repinta := false
+        this.pintando := true, this.repinta := false, dgP := Diag.Ini()
+        ; las zonas exactas que Windows pide redibujar (por ejemplo, los números a la izquierda y la barra a la
+        ; derecha): copiar el rectángulo que las abarca a todas era copiar casi la ventana entera en cada paso
+        pz := [], rg := DllCall("CreateRectRgn", "int", 0, "int", 0, "int", 0, "int", 0, "ptr")
+        if (DllCall("GetUpdateRgn", "ptr", h, "ptr", rg, "int", 0) > 1 && (nb := DllCall("GetRegionData", "ptr", rg, "uint", 0, "ptr", 0, "uint"))) {
+            rd := Buffer(nb, 0), DllCall("GetRegionData", "ptr", rg, "uint", nb, "ptr", rd, "uint"), nr := NumGet(rd, 8, "uint")
+            if (nr <= 16)
+                loop nr
+                    o := 32 + (A_Index - 1) * 16, pz.Push([NumGet(rd, o, "int"), NumGet(rd, o + 4, "int"), NumGet(rd, o + 8, "int") - NumGet(rd, o, "int"), NumGet(rd, o + 12, "int") - NumGet(rd, o + 4, "int")])
+        }
+        DllCall("DeleteObject", "ptr", rg)
         ps := Buffer(80, 0), dc := DllCall("BeginPaint", "ptr", h, "ptr", ps, "ptr")
         try {
             i := A_PtrSize + 4                              ; PAINTSTRUCT.rcPaint
@@ -5165,13 +6212,17 @@ class App {
                 if (actualW != pw || actualH != ph || this.escUsada != Gfx.esc)
                     this.repinta := true
                 else if !this.minimizada {
-                    de := Tema.falso ? Papel.Junta(x, y, an, al) : Gfx.hdc
-                    DllCall("BitBlt", "ptr", dc, "int", x, "int", y, "int", an, "int", al, "ptr", de, "int", x, "int", y, "uint", 0xCC0020)
+                    if !pz.Length
+                        pz := [[x, y, an, al]]
+                    for q in pz {
+                        de := Tema.falso ? Papel.Junta(q[1], q[2], q[3], q[4]) : Gfx.hdc
+                        DllCall("BitBlt", "ptr", dc, "int", q[1], "int", q[2], "int", q[3], "int", q[4], "ptr", de, "int", q[1], "int", q[2], "uint", 0xCC0020)
+                    }
                     DllCall("GdiFlush")
                 }
             }
         } finally {
-            DllCall("EndPaint", "ptr", h, "ptr", ps)
+            DllCall("EndPaint", "ptr", h, "ptr", ps), Diag.Fin("pintar la ventana", dgP)
             this.pintando := false
         }
         if (!this.minimizada && (this.repinta || this.sucio != ""))
@@ -5183,7 +6234,7 @@ class App {
         w := NumGet(r, 8, "int"), h := NumGet(r, 12, "int")
     }
     static Zed => {x: this.zx, y: this.zy, w: this.zw, h: this.zh}   ; lugar del editor
-    static zx := 0, zy := 0, zw := 10, zh := 10
+    static zx := 0, zy := 0, zw := 10, zh := 10, antesDeVer := false
     static Acomoda() {                                      ; ubica el editor según lo que esté visible
         this.Medida(&pw, &ph), k := Gfx.esc, W := pw / k, H := ph / k
         this.zy := (this.conc ? 26 : 79) + (this.buscar ? (this.reemp ? 88 : 48) : 0) + 8
@@ -5191,6 +6242,10 @@ class App {
             this.zw := Min(900, W - 80), this.zx := (W - this.zw) / 2, this.zh := H - this.zy - 40
         else
             this.zx := this.numeros ? 62 : 18, this.zw := Max(20, W - this.zx - 16), this.zh := Max(20, H - this.zy - (this.verEst ? 32 : 10))
+        if (this.antesDeVer && this.maxIni) {               ; todavía oculta y va a abrir maximizada: las tablas se arman con ese ancho
+            MonitorGetWorkArea(, &ml, , &mr), W := (mr - ml) / k
+            this.zw := this.conc ? Min(900, W - 80) : Max(20, W - this.zx - 16)
+        }
         if (t := this.Doc)
             (t.cua.Length) ? (t.recua := true, SetTimer(this.fMd, -60)) : 0, DllCall("SetWindowPos", "ptr", t.h, "ptr", 0, "int", Round(this.zx * k), "int", Round(this.zy * k), "int", Round(this.zw * k), "int", Round(this.zh * k), "uint", 0x14)
         Tema.Margen(this.hwnd)
@@ -5201,8 +6256,9 @@ class App {
         if (!this.listo || !(t := this.Doc))
             return
         v := this.vista = "edit" && !this.pop && !this.dlg
+        recien := false
         if (v && this.H.h != t.h)
-            this.H := t, DllCall("ShowWindow", "ptr", t.h, "int", 4), this.visto := ""
+            this.H := t, DllCall("ShowWindow", "ptr", t.h, "int", 4), this.visto := "", recien := true
         else if (!v && this.H.h) {
             if (this.vista = "edit")
                 this.Foto(t)
@@ -5210,8 +6266,11 @@ class App {
         }
         if (this.activa && !DllCall("IsIconic", "ptr", this.hwnd)) {
             d := v && this.foco = "" ? t.h : this.hwnd
-            if (DllCall("GetFocus", "ptr") != d)
-                DllCall("SetFocus", "ptr", d)
+            if (DllCall("GetFocus", "ptr") != d) {
+                ; al recibir el foco, el editor saltaba hasta donde estaba el cursor (por ejemplo, al principio
+                ; del archivo) aunque se hubiera bajado con la rueda: queda donde lo dejaste, como en el Bloc de notas
+                (d = t.h) ? this.FocoQuieto(t, recien) : DllCall("SetFocus", "ptr", d)
+            }
         }
     }
     static fDc := 0, fBm := 0, fImg := 0, fW := 0, fH := 0
@@ -5222,13 +6281,32 @@ class App {
         if (w < 1 || h < 1)
             return
         this.fDc := Gfx.Seccion(w, h, &hb, &bits), this.fBm := hb, this.fW := w, this.fH := h
-        DllCall("UpdateWindow", "ptr", t.h), dc := DllCall("GetDC", "ptr", t.h, "ptr")
-        DllCall("BitBlt", "ptr", this.fDc, "int", 0, "int", 0, "int", w, "int", h, "ptr", dc, "int", 0, "int", 0, "uint", 0xCC0020)
-        DllCall("ReleaseDC", "ptr", t.h, "ptr", dc), DllCall("GdiFlush")
+        ; se le pide al editor que se dibuje en la foto: copiar la pantalla podía llevarse un menú que todavía se veía
+        br := DllCall("CreateSolidBrush", "uint", t.Bgr(Tema.P.hoja), "ptr"), rc := Buffer(16, 0), NumPut("int", w, "int", h, rc, 8), DllCall("FillRect", "ptr", this.fDc, "ptr", rc, "ptr", br), DllCall("DeleteObject", "ptr", br)
+        se := 0x030201, pr := [[w // 2, h // 2], [w // 4, h // 4], [w * 3 // 4, h * 3 // 4]], ok := true
+        for q in pr
+            DllCall("SetPixel", "ptr", this.fDc, "int", q[1], "int", q[2], "uint", se)
+        try DllCall("SendMessageW", "ptr", t.h, "uint", 0x318, "ptr", this.fDc, "ptr", 0x1C)
+        for q in pr
+            ok := ok && DllCall("GetPixel", "ptr", this.fDc, "int", q[1], "int", q[2], "uint") != se
+        if !ok {                                            ; no se dejó: como antes, copiando la pantalla
+            DllCall("UpdateWindow", "ptr", t.h), dc := DllCall("GetDC", "ptr", t.h, "ptr")
+            DllCall("BitBlt", "ptr", this.fDc, "int", 0, "int", 0, "int", w, "int", h, "ptr", dc, "int", 0, "int", 0, "uint", 0xCC0020)
+            DllCall("ReleaseDC", "ptr", t.h, "ptr", dc)
+        }
+        DllCall("GdiFlush")
         DllCall("gdiplus\GdipCreateBitmapFromScan0", "int", w, "int", h, "int", w * 4, "int", 0x22009, "ptr", bits, "ptr*", &im := 0), this.fImg := im
     }
+    static vistaR := ""
     static Refresca() {
+        cambio := this.vista != this.vistaR, this.vistaR := this.vista
+        ; al volver al texto, el vidrio se achica ANTES de mostrar el campo de texto: si no, por un
+        ; instante el campo quedaba sobre el vidrio y se veía transparente
+        if (cambio && this.vista != "ajus" && this.vistaM = "ajus" && this.hwnd)
+            this.vistaM := this.vista, Tema.Margen(this.hwnd)
         Rueda.Vence(), this.Sincro(), this.sucio := "todo", DllCall("InvalidateRect", "ptr", this.hwnd, "ptr", 0, "int", 0)
+        if (cambio && this.hwnd && Gfx.g)                    ; al entrar o salir de Ajustes se dibuja en el acto, sin un cuadro de por medio
+            DllCall("UpdateWindow", "ptr", this.hwnd)
     }
     static RefrescaIds(ids*) {                              ; redibuja solo los elementos indicados
         if (this.sucio = "todo")
@@ -5339,11 +6417,66 @@ class App {
         if !this.Mia(h)
             return
         this.activa := (w & 0xFFFF) != 0
+        if (!this.activa && (t := this.Doc) && t.h) {       ; dónde quedó el texto, para devolverlo igual al volver
+            this.posVuelta := {t: t, f: t.S(0xCE), sel: t.Sel[1] "," t.Sel[2]}   ; por renglón: EM_GETSCROLLPOS se queda corto en archivos largos
+        }
         if !this.activa
-            this.pop := 0, SetTimer(this.fSesion, -300), SetTimer(this.fSesion, 4000)
-        this.Refresca()
-        if this.activa
-            SetTimer(this.fPost, -1), SetTimer(this.fExt, -200)
+            this.pop := 0, SetTimer(this.fSesion, -300), SetTimer(this.fSesion, 4000), this.Refresca()
+        if this.activa {
+            SetTimer(this.fPost, -1), SetTimer(this.fExt, -200), SetTimer(ObjBindMethod(this, "VuelvePos"), -40), SetTimer(ObjBindMethod(this, "VuelvePos", true), -250)
+            ; AutoHotkey le devolvía el foco al editor por su cuenta y el editor saltaba al cursor, se dibujaba
+            ; arriba de todo y recién después volvía: ese era el parpadeo. Ahora el foco lo da el Bloc, con el
+            ; dibujo en pausa, y el texto queda donde estaba sin mostrarse el salto.
+            if ((t := this.Doc) && t.h && this.vista = "edit" && !this.pop && !this.dlg && this.foco = "" && DllCall("IsWindowVisible", "ptr", t.h)) {
+                ; el editor de Windows puede saltar al cursor un instante después de recibir el foco: durante un
+                ; momento no se dibuja, así en pantalla queda lo que había y el salto no se llega a ver
+                congela := !(w >> 16) && !DllCall("IsIconic", "ptr", h)
+                this.FocoQuieto(t, false, congela)
+                if congela
+                    this.congelado := {t: t, ver: t.ver, sel: t.Sel[1] "," t.Sel[2], f: t.S(0xCE)}, SetTimer(ObjBindMethod(this, "Descongela"), -120)
+                return 0
+            }
+            this.Refresca()
+        }
+    }
+    static FocoQuieto(t, recien := false, seguir := false) {   ; le da el foco al editor sin que se mueva ni se vea un salto
+        f0 := t.S(0xCE)
+        if (DllCall("GetFocus", "ptr") = t.h)
+            return
+        t.S(0x0B, 0)                                        ; WM_SETREDRAW: no dibujar
+        DllCall("SetFocus", "ptr", t.h)
+        if (d := f0 - t.S(0xCE))
+            t.S(0xB6, 0, d)
+        if seguir                                           ; sigue sin dibujar: lo termina Descongela
+            return
+        t.S(0x0B, 1)
+        if (d || recien)                                    ; solo si hace falta: redibujar el editor entero es lo que parpadea
+            DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
+    }
+    static congelado := 0
+    static Descongela() {
+        if !(c := this.congelado)
+            return
+        t := c.t, this.congelado := 0, d := 0
+        if ((q := this.posVuelta) && q.t == t && t.Sel[1] "," t.Sel[2] = q.sel && (d := q.f - t.S(0xCE)))
+            t.S(0xB6, 0, d)
+        t.S(0x0B, 1)
+        ; algo cambió mientras no se dibujaba (saltó, se escribió o se hizo clic): se dibuja ya como quedó
+        if (d || t.ver != c.ver || t.Sel[1] "," t.Sel[2] != c.sel || t.S(0xCE) != c.f)
+            DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0)
+        this.Vigila()
+    }
+    static posVuelta := 0
+    static VuelvePos(fin := false) {                        ; al volver al Bloc el editor saltaba al cursor: queda donde lo dejaste
+        if !(q := this.posVuelta)
+            return
+        t := q.t
+        if (t == this.Doc && t.h && t.Sel[1] "," t.Sel[2] = q.sel) {
+            if (d := q.f - t.S(0xCE))
+                t.S(0x0B, 0), t.S(0xB6, 0, d), t.S(0x0B, 1), DllCall("InvalidateRect", "ptr", t.h, "ptr", 0, "int", 0), this.Vigila()
+        }
+        if fin
+            this.posVuelta := 0
     }
     static MFoco(w, l, m, h) {                              ; el sistema se lo pasaría solo al editor aunque haya un campo activo
         if this.Mia(h)
@@ -5390,7 +6523,7 @@ class App {
         return 1
     }
     static ayudas := Map("f.tit", "Títulos", "f.lis", "Listas y citas", "f.neg", "Negrita (Ctrl+B)", "f.cur", "Cursiva (Ctrl+I)", "f.tac", "Tachado", "f.cod", "Código", "f.enl", "Enlace (Ctrl+K)", "f.tab", "Tablas", "f.lim", "Borrar formato"
-        , "f.todo", "Formato", "b.lupa", "Buscar (Ctrl+F)", "b.wrap", "Ajuste de línea", "b.ajus", "Ajustes (Ctrl+,)", "b.mas", "Nueva pestaña (Ctrl+N)", "e.tipo", "Cambiar entre Markdown y texto sin formato"), gAy := 0, dcAy := 0
+        , "f.todo", "Formato", "b.lupa", "Buscar (Ctrl+F)", "b.ia", "Herramientas de escritura", "bTod", "Buscar en todas las pestañas", "b.wrap", "Ajuste de línea", "b.ajus", "Ajustes (Ctrl+,)", "b.mas", "Nueva pestaña (Ctrl+N)", "e.tipo", "Cambiar entre Markdown y texto sin formato"), gAy := 0, dcAy := 0
     static Ayuda(ver := 1) {                                ; cartelito con el nombre del botón
         if this.gAy
             this.gAy.Destroy(), this.gAy := 0
@@ -5435,7 +6568,7 @@ class App {
         if this.arrastre {
             this.arrastre.Call(p[1], p[2])
             if (this.presion = "barrav")
-                this.RefrescaIds("num", "barrav")
+                this.RefrescaScroll()
             else if !(this.presion = "barra.ajus" && Rueda.Muestra("ajus"))
                 this.Refresca()
             return 0
@@ -5446,6 +6579,14 @@ class App {
     }
     static PonSobre(q) {
         id := q ? q.id : "", this.cursorI := q && q.texto
+        if (id != this.sobre && this.pop && RegExMatch(id, "^m(\d)$", &gm) && (c1 := this.Cadena()[1]) && SubStr(c1.id, 1, 4) = "menu" && c1.id != "menu" gm[1])
+            this.AbreMenu(Integer(gm[1])), this.pop.hover := true   ; como en el Bloc de notas: con un menú abierto, pasar por otro lo abre
+        if (id != this.sobre && this.pop && this.Cadena()[1].HasOwnProp("hover") && !RegExMatch(id, "^(m\d|pop\.\d|pop\.caja|popP|barra\.pop)"))
+            SetTimer(ObjBindMethod(this, "CierraHover"), -90)    ; el que se abrió pasando el mouse se cierra al salir de él
+        if (id != this.sobre && !this.pop && !this.dlg && this.vista = "edit" && RegExMatch(id, "^m(\d)$", &gm))
+            SetTimer(ObjBindMethod(this, "AbreHover", id, Integer(gm[1])), -400)   ; quedarse sobre Archivo, Edición… abre su menú
+        if (id != this.sobre && this.pop && RegExMatch(id, "^pop(P\d+)?\.\d+$"))
+            SetTimer(this.fSub := ObjBindMethod(this, "SubSobre", id), -350)
         if (id != this.sobre)
             this.Ayuda(0), SetTimer(this.fAyuda, this.ayudas.Has(id) ? -600 : 0), ant := this.sobre, this.sobre := id, this.RefrescaIds(ant, id, "tab" SubStr(ant, 5), "tab" SubStr(id, 5), InStr(ant id, "rej.") ? "pop.caja" : "")
     }
@@ -5543,6 +6684,10 @@ class App {
     static resto := 0
     static MRueda(w, l, m, h) {
         Critical
+        dg := Diag.Ini(), r := this.MRueda2(w, l, m, h), Diag.Fin("rueda (todo)", dg)
+        return r
+    }
+    static MRueda2(w, l, m, h) {
         d := (w << 32 >> 48) / 120, p := this.XYp(l)
         if (this.vista = "edit" && !this.pop && !this.dlg) {
             if (w & 8)
@@ -5554,13 +6699,15 @@ class App {
             else if (t := this.Doc) {
                 DllCall("SystemParametersInfoW", "uint", 0x68, "uint", 0, "uint*", &n := 3, "uint", 0)
                 if (n > 100)
-                    n := Max(1, t.S(0xBA) ? Floor(this.zh * Gfx.esc / Max(1, this.AltoLinea(t))) - 1 : 1)
+                    n := Max(1, t.Lineas() ? Floor(this.zh * Gfx.esc / Max(1, this.AltoLinea(t))) - 1 : 1)
                 this.resto += -d * n, e := Integer(this.resto), this.resto -= e
                 if e
-                    t.S(0xB6, 0, e), this.Vigila()
+                    Diag.Mide("mover el texto (rueda)", (*) => t.S(0xB6, 0, e)), this.VigilaPronto()
             }
             return 0
         }
+        if (this.dlg && this.dlg.HasOwnProp("prev") && (w & 8))
+            return (this.ZoomPrevia(d > 0 ? 1 : -1), 0)
         k := ""
         for id, r in this.lim
             if (r.max > 0 && p[1] >= r.x && p[1] < r.x + r.w && p[2] >= r.y && p[2] < r.y + r.h && (!this.pop || id = "pop"))
@@ -5612,7 +6759,9 @@ class App {
     ; imagen, y se ve toda blanca. Se la tapa desde que empieza a volver hasta que ya está dibujada.
     static tapaVuelta := false, fDestapa := "", fTermina := "", tVuelta := 0, planB := true
     static TaparVuelta() {
-        this.tapaVuelta := true, this.Cubre(true), this.tVuelta := A_TickCount
+        ; ya no se esconde (cloak): la barra de tareas sacaba el ícono un instante. Con el fondo oscuro
+        ; de la clase alcanza; acá solo se fuerza a dibujar todo apenas vuelve.
+        this.tapaVuelta := true, this.tVuelta := A_TickCount
         this.Registro("vuelve de minimizada: tapada")
         if !this.fDestapa
             this.fDestapa := ObjBindMethod(this, "Destapa", "seguridad")
@@ -6042,9 +7191,11 @@ class App {
     }
     static TeclaMenu(vk, c, a, s) {
         if (q := this.pop) {
+            if (c0 := this.Cadena()[1]).HasOwnProp("hover")
+                c0.DeleteProp("hover")
             n := q.items.Length
             switch vk {
-                case 0x1B: this.pop := 0
+                case 0x1B: (q.padre) ? (this.pop := q.padre, q.padre.abierto := 0) : this.pop := 0
                 case 0x26, 0x28:
                     i := q.cur, d := vk = 0x26 ? -1 : 1
                     loop n {
@@ -6054,7 +7205,13 @@ class App {
                     }
                     q.cur := i, this.PopVe()
                 case 0x25, 0x27:
-                    if (SubStr(q.id, 1, 4) = "menu")
+                    if (vk = 0x25 && q.padre)
+                        this.pop := q.padre, q.padre.abierto := 0
+                    else if (vk = 0x27 && q.cur && (t := q.items[q.cur]) is Object && t.k = "›" && t.si)
+                        this.AbreSub(q.cur)
+                    else if (SubStr(q.id, 1, 4) = "menu" || q.padre && SubStr(this.Cadena()[1].id, 1, 4) = "menu")
+                        this.AbreMenu(Mod(SubStr(this.Cadena()[1].id, 5) - 1 + (vk = 0x25 ? 3 : 1), 4) + 1)
+                    else if (SubStr(q.id, 1, 4) = "menu")
                         this.AbreMenu(Mod(SubStr(q.id, 5) - 1 + (vk = 0x25 ? 3 : 1), 4) + 1)
                 case 0x0D, 0x20:
                     if (q.cur && this.Vale(q.items[q.cur]))
@@ -6075,6 +7232,12 @@ class App {
         }
         if (vk = 0x1B)
             return (this.Responde(q.bot.Length), true)      ; Esc es siempre el último botón: cancelar
+        if (q.HasOwnProp("prev") && (vk = 0xBB || vk = 0x6B || vk = 0xBD || vk = 0x6D || vk = 0x30 || vk = 0x60))   ; + − 0: zoom
+            return (this.ZoomPrevia(vk = 0x30 || vk = 0x60 ? 0 : vk = 0xBB || vk = 0x6B ? 1 : -1), true)
+        if (q.HasOwnProp("prev") && (vk = 0x26 || vk = 0x28) && q.prev.z > 1)   ; ↑ ↓ con zoom: recorre la hoja
+            return (Rueda.Gira("prev", vk = 0x26 ? -90 : 90), true)
+        if (q.HasOwnProp("prev") && (vk = 0x25 || vk = 0x27 || vk = 0x21 || vk = 0x22))   ; flechas y RePág/AvPág: otra hoja
+            return (this.HojaPrevia(vk = 0x25 || vk = 0x21 ? -1 : 1), true)
         if (q.campo != "") {
             for x in q.campos                               ; se eligió otro campo con el mouse
                 if (x[1] = this.foco)
@@ -6092,6 +7255,21 @@ class App {
 
     ; ── Menús ──────────────────────────────────────────────────────────
     static titM := ["Archivo", "Edición", "Ver", "Herramientas"], xM := [0, 0, 0, 0]
+    static wM := Map()
+    static AbreHover(id, i) {
+        if (this.sobre = id && !this.pop && !this.dlg && this.activa && !Gfx.BotonAbajo())
+            this.AbreMenu(i), this.pop.hover := true
+    }
+    static CierraHover() {
+        if (this.pop && (c := this.Cadena()[1]).HasOwnProp("hover") && !RegExMatch(this.sobre, "^(m\d|pop\.\d|pop\.caja|popP|barra\.pop)"))
+            this.pop := 0, this.Refresca()
+    }
+    static MenuBarra(i, *) {                                ; clic en Archivo, Edición…: abre, o cierra si ya estaba abierto
+        c := this.pop ? this.Cadena()[1] : 0
+        if (c && c.id = "menu" i)
+            return (this.pop := 0, this.Refresca())
+        this.AbreMenu(i)
+    }
     static AbreMenu(i, *) {
         if (this.vista != "edit")
             this.vista := "edit"
@@ -6101,7 +7279,7 @@ class App {
     static MArchivo() {
         I := ObjBindMethod(this, "I"), t := this.Doc, L := [I("Nueva pestaña", "Ctrl+N", () => this.Nueva())]
         if this.fmtOn
-            L.Push(I("Nueva pestaña de Markdown", "", () => this.Nueva(true)))
+            L.Push(I("Nueva pestaña de Markdown", "", () => this.Nueva(true)), I("Nueva desde plantilla", "›", () => this.MenuPlantillas()))
         L.Push(I("Nueva ventana", "Ctrl+Mayús+N", () => this.Lanza()), I("Reabrir la última cerrada", "Ctrl+Mayús+T", () => this.Reabre1(), 0, this.cerradas.Length > 0), I("Abrir…", "Ctrl+O", () => this.AbreDialogo())
             , I("Recientes", "›", () => this.AbreRecientes(), 0, this.recientes.Length > 0), "-"
             , I("Guardar", "Ctrl+S", () => this.Guarda()), I("Guardar como…", "Ctrl+Mayús+S", () => this.GuardaComo()), I("Guardar todo", "Ctrl+Alt+S", () => this.GuardaTodo()), I("Versiones anteriores", "›", () => this.MenuVersiones(), 0, t.ruta != "" && this.versOn))
@@ -6293,6 +7471,56 @@ class App {
         this.Menu("rec", this.xM[1], 76, L)
     }
     static AbreFn(r) => () => this.Abre(r)
+    ; ── Plantillas: notas que empiezan armadas. Las propias van en la carpeta del programa ──
+    static PlantillasBase() {
+        f := FormatTime(, "dd/MM/yyyy"), en := Lengua.lang = "en"
+        return en ? [["Shopping list", "# Shopping list`r`r- [ ] `r- [ ] `r- [ ] "]
+            , ["To-do list", "# To-do`r`r## Today`r`r- [ ] `r`r## This week`r`r- [ ] "]
+            , ["Meeting notes", "# Meeting`r`r**Date:** " f "`r**Attendees:** `r`r## Topics`r`r1. `r`r## Decisions`r`r- `r`r## Follow-ups`r`r| Task | Who | When |`r|---|---|---|`r|  |  |  |"]
+            , ["Journal", "# " f "`r`r## How today went`r`r`r`r## For tomorrow`r`r- [ ] "]]
+            : [["Lista de compras", "# Lista de compras`r`r- [ ] `r- [ ] `r- [ ] "]
+            , ["Lista de tareas", "# Tareas`r`r## Para hoy`r`r- [ ] `r`r## Esta semana`r`r- [ ] "]
+            , ["Acta de reunión", "# Reunión`r`r**Fecha:** " f "`r**Participantes:** `r`r## Temas`r`r1. `r`r## Decisiones`r`r- `r`r## Pendientes`r`r| Tarea | Quién | Para cuándo |`r|---|---|---|`r|  |  |  |"]
+            , ["Diario", "# " f "`r`r## Cómo me fue hoy`r`r`r`r## Para mañana`r`r- [ ] "]]
+    }
+    static CarpetaPlantillas => this.dir "\plantillas"
+    static MenuPlantillas() {
+        L := []
+        for q in this.PlantillasBase()
+            L.Push(this.I(q[1], "", this.PlantillaFn(q[2])))
+        propias := []
+        loop files this.CarpetaPlantillas "\*.md"
+            propias.Push(A_LoopFileFullPath)
+        if propias.Length {
+            L.Push("-")
+            for r in propias
+                SplitPath(r, , , , &n), L.Push(this.I(n, "", this.PlantillaArch(r)))
+        }
+        L.Push("-", this.I("Guardar esta nota como plantilla…", "", () => this.GuardaPlantilla()), this.I("Abrir la carpeta de plantillas", "", () => (DirCreate(this.CarpetaPlantillas), Run('"' this.CarpetaPlantillas '"'))))
+        this.Menu("plant", this.xM[1] + 250, 76, L)
+    }
+    static PlantillaFn(tx) => () => this.DePlantilla(tx)
+    static PlantillaArch(r) => () => this.DePlantilla(StrReplace(StrReplace(FileRead(r, "UTF-8"), "`r`n", "`r"), "`n", "`r"))
+    static DePlantilla(tx) {                                ; una pestaña nueva, sin nombre, con el texto de la plantilla
+        t := this.Nueva(true), t.Pon(tx), t.mod := true, t.PonSel(t.Largo()), this.Titular(), this.Refresca()
+    }
+    static GuardaPlantilla() {
+        t := this.Doc
+        if !t.Largo()
+            return this.Aviso("La nota está vacía")
+        this.eds["pnom"] := Ed(RTrim(SubStr(this.Propuesto(t), 1, 40), " .")), e := this.eds["pnom"], e.a := 0, e.c := StrLen(e.t)
+        ok() {
+            n := Trim(RegExReplace(this.eds["pnom"].t, '[\\/:*?"<>|\x00-\x1F]', ""), " .")
+            if (n = "")
+                return this.Aviso("Escribí un nombre para la plantilla")
+            try {
+                DirCreate(this.CarpetaPlantillas), f := FileOpen(this.CarpetaPlantillas "\" n ".md", "w", "UTF-8"), f.Write(StrReplace(this.Doc.Origen(), "`r", "`r`n")), f.Close()
+            } catch
+                return this.Mensaje("No se pudo guardar la plantilla", this.CarpetaPlantillas)
+            this.Aviso(Tr("Plantilla guardada:") " " n)
+        }
+        this.Pregunta("Guardar como plantilla", "Va a aparecer en Archivo → Nueva desde plantilla.", [["Guardar", ok], ["Cancelar", 0]], "pnom")
+    }
     static VeCarpeta() {
         try Run('explorer.exe /select,"' this.Doc.ruta '"')
     }
@@ -6315,8 +7543,13 @@ class App {
             y := Max(44, y - al)
         else if (y + al > H1 - 8)
             y := id = "ctx" && y - al >= 44 ? y - al : Max(44, H1 - 8 - al)
+        pa := 0
+        if (d := this.subDe) {                              ; submenú: al costado de la opción, sin cerrar el menú de origen
+            pa := d.padre, x := pa.x + pa.w - 4 + an > W1 - 8 ? pa.x - an + 4 : pa.x + pa.w - 4
+            y := Max(44, Min(d.y - 4, H1 - 8 - al)), this.subDe := 0, pa.abierto := d.i
+        }
         this.scr["pop"] := 0, this.lim["pop"] := {x: 0, y: 0, w: 0, h: 0, max: Max(0, tot - al)}
-        this.pop := {id: id, x: Max(8, Min(x, W1 - an - 8)), y: y, w: an, h: al, items: L, cur: cur, tot: tot}, this.PopVe()
+        this.pop := {id: id, x: Max(8, Min(x, W1 - an - 8)), y: y, w: an, h: al, items: L, cur: cur, tot: tot, padre: pa, abierto: 0}, this.PopVe()
     }
     ; listas desplegables de Ajustes
     static PopAbre(id, x, y, w, h, items, act, fn, *) {
@@ -6336,15 +7569,65 @@ class App {
         s := this.scr.Get("pop", 0)
         this.scr["pop"] := Max(0, Min(this.lim["pop"].max, y < s ? y : y + 40 > s + q.h ? y + 40 - q.h : s))
     }
+    static subDe := 0, fSub := 0
+    static AbreSub(i) {                                     ; abre el submenú de la opción i del menú de arriba de todo
+        q := this.pop, t := q.items[i], y := q.y + 4 - (q.padre ? 0 : this.scr.Get("pop", 0))
+        loop i - 1
+            y += this.Alto(q.items[A_Index])
+        this.subDe := {padre: q, i: i, y: y}
+        try t.fn.Call()
+        this.subDe := 0, this.Refresca()
+    }
+    static Cadena() {                                       ; los menús abiertos, del primero al último
+        c := [], p := this.pop
+        while p
+            c.InsertAt(1, p), p := p.padre
+        return c
+    }
+    static SubSobre(id, *) {                                ; el mouse se quedó un momento sobre una opción
+        if (id != this.sobre || !this.pop)
+            return
+        if RegExMatch(id, "^pop\.(\d+)$", &g) {
+            i := Integer(g[1]), t := this.pop.items[i]
+            if (t is Object && t.k = "›" && t.si)
+                this.AbreSub(i)
+        } else if RegExMatch(id, "^popP(\d+)\.(\d+)$", &g) {
+            c := this.Cadena(), q := c[Integer(g[1])], i := Integer(g[2]), t := q.items[i]
+            if (q.abierto = i)
+                return
+            this.pop := q, q.abierto := 0
+            if (t is Object && t.k = "›" && t.si)
+                this.AbreSub(i)
+            this.Refresca()
+        }
+    }
+    static PopEligeEn(q, i, *) {                            ; clic en un menú de atrás
+        this.pop := q, q.abierto := 0
+        t := q.items[i]
+        return (t is Object && t.k = "›") ? this.AbreSub(i) : this.PopElige(i)
+    }
     static PopElige(i) {
-        f := this.pop.items[i].fn, this.pop := 0, SetTimer(() => (f.Call(), this.Refresca()), -1)
+        if ((t := this.pop.items[i]) is Object && t.k = "›")
+            return this.AbreSub(i)
+        f := this.pop.items[i].fn, this.pop := 0, this.Refresca(), DllCall("UpdateWindow", "ptr", this.hwnd)   ; primero se borra el menú
+        SetTimer(() => (f.Call(), this.Refresca()), -1)
     }
     static PintaPop(W, H) {
-        P := Tema.P, q := this.pop
         this.Hit("pop.fondo", 0, 0, W, H, 0, (*) => this.pop := 0, , (*) => this.pop := 0)
+        c := this.Cadena()
+        if (SubStr(c[1].id, 1, 4) = "menu")
+            for i, x in this.xM
+                this.Hit("m" i, x, 45, this.wM.Get(i, 60), 32, 0, ObjBindMethod(this, "MenuBarra", i))
+        for q in c
+            this.PintaPop1(q, A_Index = c.Length ? "pop." : "popP" A_Index ".")
+    }
+    static PintaPop1(q, pre) {
+        P := Tema.P, arriba := pre = "pop."
         this.Sombra(q.x, q.y, q.w, q.h)
-        this.Hit("pop.caja", q.x, q.y, q.w, q.h)
-        s := this.scr.Get("pop", 0), this.lim["pop"] := {x: q.x, y: q.y, w: q.w, h: q.h, max: Max(0, q.tot - q.h)}
+        this.Hit(pre "caja", q.x, q.y, q.w, q.h)
+        s := arriba ? this.scr.Get("pop", 0) : 0
+        if arriba
+            this.lim["pop"] := {x: q.x, y: q.y, w: q.w, h: q.h, max: Max(0, q.tot - q.h)}
         this.Clip(q.x, q.y + 1, q.w, q.h - 2), y := q.y + 4 - s
         for t in q.items {
             al := this.Alto(t)
@@ -6354,7 +7637,7 @@ class App {
                 this.PintaRej(q.x + 12, y + 2)
             else if (y < q.y + q.h && y + al > q.y) {
                 if t.si
-                    this.Fondo("pop." A_Index, q.x + 4, y, q.w - 8, al - 1, 5, A_Index = q.cur ? P.sel : 0)
+                    this.Fondo(pre A_Index, q.x + 4, y, q.w - 8, al - 1, 5, A_Index = q.cur || A_Index = q.abierto ? P.sel : 0)
                 aw := t.k = "" ? 0 : Gfx.Mide(t.k, 12)
                 Gfx.Texto(t.t, q.x + 14, y, q.w - 46 - aw, al - 1, t.HasOwnProp("tam") ? t.tam : 13, t.si ? P.texto : P.texto3 & 0xFFFFFF | 0x55000000, 0, "n", true)
                 if aw
@@ -6362,11 +7645,11 @@ class App {
                 if t.on
                     Gfx.Icono("ok", q.x + q.w - 31, y + (al - 16) / 2, 15, P.acento, 1.6)
                 if t.si
-                    this.Hit("pop." A_Index, q.x + 4, y, q.w - 8, al - 1, ObjBindMethod(this, "PopElige", A_Index))
+                    this.Hit(pre A_Index, q.x + 4, y, q.w - 8, al - 1, arriba ? ObjBindMethod(this, "PopElige", A_Index) : ObjBindMethod(this, "PopEligeEn", q, A_Index))
             }
             y += al
         }
-        this.ClipFin(), this.Barra("pop")
+        this.ClipFin(), arriba ? this.Barra("pop") : 0
     }
     static PintaRej(x, y) {                                 ; cuadrícula para elegir el tamaño de la tabla
         P := Tema.P, f := 0, c := 0
@@ -6389,21 +7672,45 @@ class App {
         Gfx.Caja(x, y, w, h, 8, Tema.P.tarjeta), Gfx.Borde(x, y, w, h, 8, Tema.P.borde)
     }
     static PintaDlg(W, H) {
-        P := Tema.P, q := this.dlg, an := Min(440, W - 40), L := q.txt = "" ? [] : this.Parte(Lengua.Lineas(q.txt), an - 48, 13.5)   ; se traduce entero y después se corta
+        if this.dlg.HasOwnProp("prev")
+            return this.PintaPrevia(W, H)
+        P := Tema.P, q := this.dlg, an := Min(q.HasOwnProp("ancho") ? q.ancho : 440, W - 40), L := q.txt = "" ? [] : this.Parte(q.HasOwnProp("simple") ? q.txt : Lengua.Lineas(q.txt), an - 48, 13.5)   ; se traduce entero y después se corta
         Gfx.Caja(0, 0, W, H, 0, P.oscuro ? 0x78000000 : 0x40000000), this.Hit("dlg.fondo", 0, 0, W, H)
-        al := 128 + L.Length * 20, x := (W - an) / 2
-        for c in q.campos
-            al += c[2] = "" ? 46 : 70
+        ex := 0
+        if q.filas {
+            for f in q.filas
+                ex += f.HasOwnProp("sw") ? 42 : (f.t = "" ? 0 : 24) + 46 + (f.HasOwnProp("par") ? 18 : 0)
+        } else {                                            ; con llaves: un else suelto después de un for es del for
+            for c in q.campos
+                ex += c[2] = "" ? 46 : 70
+        }
+        vis := Max(4, Floor((H - 40 - 128 - ex) / 20)), nv := Min(L.Length, vis)   ; si el texto no entra, se desplaza
+        al := 128 + nv * 20 + ex, x := (W - an) / 2
         y := Max(20, (H - al) / 2 - 20)
         this.Sombra(x, y, an, al)
         Gfx.Texto(q.tit, x + 24, y + 18, an - 48, 30, 18, P.texto, 0, "s"), yy := y + 58
-        for t in L
-            Gfx.TextoC(t, x + 24, yy, an - 44, 20, 13.5, P.texto2), yy += 20
-        for c in q.campos {
-            if (c[2] != "")
-                Gfx.Texto(c[2], x + 24, yy - 4, an - 48, 22, 13.5, P.texto2), yy += 24
-            this.Campo(c[1], x + 24, yy, an - 48, 36), yy += 46
+        if (L.Length > nv) {
+            mx := (L.Length - nv) * 20, this.lim["dlgtxt"] := {x: x + 12, y: yy, w: an - 18, h: nv * 20, max: mx}
+            sc := this.scr["dlgtxt"] := Max(0, Min(mx, this.scr.Get("dlgtxt", 0)))
+            this.Clip(x + 12, yy, an - 24, nv * 20), y0 := yy - sc
+            for t in L
+                if (y0 + A_Index * 20 > yy && y0 + (A_Index - 1) * 20 < yy + nv * 20)
+                    Gfx.TextoC(t, x + 24, y0 + (A_Index - 1) * 20, an - 56, 20, 13.5, q.HasOwnProp("simple") ? P.texto : P.texto2)
+            this.ClipFin(), this.Barra("dlgtxt"), yy += nv * 20
+        } else {
+            if this.lim.Has("dlgtxt")
+                this.lim.Delete("dlgtxt")
+            for t in L
+                Gfx.TextoC(t, x + 24, yy, an - 44, 20, 13.5, q.HasOwnProp("simple") ? P.texto : P.texto2), yy += 20
         }
+        if q.filas
+            yy := this.PintaFilas(q, x + 24, yy, an - 48)
+        else
+            for c in q.campos {
+                if (c[2] != "")
+                    Gfx.Texto(c[2], x + 24, yy - 4, an - 48, 22, 13.5, P.texto2), yy += 24
+                this.Campo(c[1], x + 24, yy, an - 48, 36), yy += 46
+            }
         n := q.bot.Length, bw := n = 1 ? 130 : (an - 48 - (n - 1) * 8) / n, bx := n = 1 ? x + an - 154 : x + 24
         for b in q.bot {
             id := "dlg" A_Index, pr := A_Index = 1
@@ -6413,6 +7720,39 @@ class App {
             this.Hit(id, bx, y + al - 54, bw, 34, ObjBindMethod(this, "Responde", A_Index)), bx += bw + 8
         }
     }
+    static PintaFilas(q, x, yy, an) {
+        P := Tema.P
+        for f in q.filas {
+            if f.HasOwnProp("sw") {                         ; una opción que se prende y se apaga
+                Gfx.Texto(f.sw, x, yy, an - 60, 30, 13.5, P.texto, 0)
+                this.Llave("dlgsw." A_Index, x + an - 46, yy + 4, f.v, ObjBindMethod(this, "CambiaSw", f)), yy += 42
+                continue
+            }
+            if (f.t != "")
+                Gfx.Texto(f.t, x, yy - 4, an, 22, 13.5, P.texto2), yy += 24
+            if f.HasOwnProp("op") {                         ; botones juntos: el elegido va resaltado
+                n := f.op.Length, w := (an - (n - 1) * 6) / n, bx := x
+                for o in f.op {
+                    id := "dlgop." f.id "." A_Index, on := f.v = A_Index
+                    this.Fondo(id, bx, yy, w, 36, 6, on ? P.sel : P.campo)
+                    Gfx.Borde(bx, yy, w, 36, 6, on ? P.acento : P.borde, on ? 1.4 : 1)
+                    Gfx.Texto(o, bx, yy, w, 36, 13.5, on ? P.acento : P.texto, 1, on ? "s" : "n")
+                    this.Hit(id, bx, yy, w, 36, ObjBindMethod(this, "EligeOp", f, A_Index)), bx += w + 6
+                }
+            } else {                                        ; dos campos lado a lado, con su título arriba de cada uno
+                w := (an - 12) / 2, bx := x
+                for c in f.par {
+                    Gfx.Texto(c[2], bx, yy - 4, w, 22, 12.5, P.texto2)
+                    this.Campo(c[1], bx, yy + 18, w, 36), bx += w + 12
+                }
+                yy += 18
+            }
+            yy += 46
+        }
+        return yy
+    }
+    static EligeOp(f, i, *) => (f.v := i, this.Refresca())
+    static CambiaSw(f, *) => (f.v := !f.v, this.Refresca())
     static Siempre() {
         this.fijada := !this.fijada, WinSetAlwaysOnTop(this.fijada, this.hwnd)
         this.Aviso(this.fijada ? "Siempre visible: activado" : "Siempre visible: desactivado")
@@ -6577,8 +7917,11 @@ class App {
     }
 
     ; ── Dibujo de la ventana ───────────────────────────────────────────
+    static vistaM := ""
     static Pinta(W, H, zona := 0) {
         P := Tema.P, this.hitsN := [], this.clips := [], this.limV := this.lim
+        if (this.vista != this.vistaM && this.hwnd)          ; al entrar o salir de Ajustes cambia cuánto ocupa el vidrio:
+            this.vistaM := this.vista, SetTimer(() => Tema.Margen(this.hwnd), -1)   ; después de dibujar, para que no parpadee
         if !zona
             this.lim := Map()
         Gfx.Zona(zona)
@@ -6616,17 +7959,19 @@ class App {
         ; menús
         x := 8
         for t in this.titM {
-            an := Gfx.Mide(t, 13) + 22, this.xM[A_Index] := x, id := "m" A_Index
+            an := Gfx.Mide(t, 13) + 22, this.xM[A_Index] := x, this.wM[A_Index] := an, id := "m" A_Index
             this.Fondo(id, x, 45, an, 28, 6, this.pop && this.pop.id = "menu" A_Index ? P.sel : 0)
-            Gfx.Texto(t, x, 44, an, 28, 13, P.texto2, 1), this.Hit(id, x, 45, an, 28, 0, ObjBindMethod(this, "AbreMenu", A_Index)), x += an + 2
+            Gfx.Texto(t, x, 44, an, 28, 13, P.texto2, 1), this.Hit(id, x, 45, an, 28, 0, ObjBindMethod(this, "MenuBarra", A_Index)), x += an + 2
         }
         this.BIcono("b.ajus", W - 42, 44, 32, 30, "ajus", () => this.vista = "ajus" ? this.vista := "edit" : this.Ajustes(), this.vista = "ajus")
         if (Actualiza.est = "hay")
             Gfx.Punto(W - 16, 50, 4, P.acento)
         this.BIcono("b.wrap", W - 78, 44, 32, 30, "ajuste", () => this.Alterna("ajuste"), this.ajuste)
         this.BIcono("b.lupa", W - 114, 44, 32, 30, "lupa", () => this.buscar && this.vista = "edit" ? this.CierraBusca() : this.AbreBusca(false), this.buscar)
+        if (this.iaOn && this.vista = "edit")
+            this.BIcono("b.ia", W - 150, 44, 32, 30, "lapiz", () => this.MenuIA(W - 150), this.pop && this.pop.id = "ia")
 
-        ocupa := Actualiza.Arriba(W - 124, 46, W < 860)
+        ocupa := Actualiza.Arriba(W - (this.iaOn && this.vista = "edit" ? 160 : 124), 46, W < 860)
         if (this.ConFmt && this.vista = "edit")
             this.PintaFmt(W, ocupa)
 
@@ -6735,6 +8080,11 @@ class App {
             this.Fondo(k, x, y + 1, 32, 30, 6, on ? P.acento2 : 0), Gfx.Texto(q[2], x, y, 32, 30, 13, on ? P.acento : P.texto2, 1, "s")
             this.Hit(k, x, y + 1, 32, 30, ObjBindMethod(this, "Opcion", k, q[3])), x += 34
         }
+        if (this.hojas.Length > 1) {                        ; buscar también en las otras pestañas
+            on := this.bTod
+            this.Fondo("bTod", x, y + 1, 32, 30, 6, on ? P.acento2 : 0), Gfx.Icono("pestanas", x + 8, y + 8, 16, on ? P.acento : P.texto2, 1.3)
+            this.Hit("bTod", x, y + 1, 32, 30, ObjBindMethod(this, "Opcion", "bTod", "Buscar en todas las pestañas")), x += 34
+        }
         this.BIcono("b.ant", x + 4, y + 1, 30, 30, "arriba", () => this.Busca1(-1)), this.BIcono("b.sig", x + 36, y + 1, 30, 30, "abajo", () => this.Busca1(1)), x += 74
         Gfx.Texto(this.bCuenta, x, y, W - x - 48, 32, 12.5, this.bCuenta = "Sin resultados" || InStr(this.bCuenta, "Error") ? P.peligro : P.texto3, 0, "n", true)
         this.BIcono("b.cb", W - 44, y + 1, 30, 30, "cerrar", () => this.CierraBusca(), false, 12)
@@ -6754,12 +8104,13 @@ class App {
     static Opcion(k, nom) {
         this.%k% := !this.%k%, this.Cuenta(), this.Aviso(nom ": " (this.%k% ? "activado" : "desactivado"))
     }
-    static PintaNum() {                                     ; números al lado de cada línea verdadera (no de cada renglón cortado)
+    static PintaNum() => Diag.Mide("números de línea", (*) => this.PintaNum2())
+    static PintaNum2() {                                    ; números al lado de cada línea verdadera (no de cada renglón cortado)
         P := Tema.P, t := this.Doc, k := Gfx.esc, this.Hit("num", 0, this.zy - 2, this.zx - 8, this.zh + 4, , , true)
         if Gfx.Fuera(0, this.zy, this.zx, this.zh)
             return
         this.Clip(0, this.zy - 1, this.zx - 6, this.zh + 1)
-        i := Max(0, t.S(0xCE) - 2), n := t.S(0xBA), al := this.AltoLinea(t) / k,     ; desde un poco antes: el editor a veces dice mal cuál es la primera línea a la vista
+        i := Max(0, t.S(0xCE) - 2), n := t.Lineas(), al := this.AltoLinea(t) / k,     ; desde un poco antes: el editor a veces dice mal cuál es la primera línea a la vista
         act := t.Inicio(t.Sel[2]), num := 0, tam := Max(8, Min(20, this.tamF * 96 / 72 * this.zoomT / 100 * 0.86))
         yAnt := ""
         while (i < n) {
@@ -6784,7 +8135,7 @@ class App {
         this.ClipFin()
     }
     static BarraV(W) {                                      ; barra de desplazamiento del texto
-        t := this.Doc, n := t.S(0xBA), vis := Max(1, Floor(this.zh * Gfx.esc / Max(1, this.AltoLinea(t)))), mx := n - vis
+        t := this.Doc, n := t.Lineas(), vis := Max(1, Floor(this.zh * Gfx.esc / Max(1, this.AltoLinea(t)))), mx := n - vis
         this.Hit("barrav", W - 15, this.zy, 15, this.zh, 0, ObjBindMethod(this, "BarraVB"))
         if (mx <= 0)
             return
@@ -6792,14 +8143,27 @@ class App {
         Gfx.Caja(W - 5 - an, y, an, al, an / 2, Tema.P.texto3)
     }
     static BarraVB(x, y, doble) {
-        t := this.Doc, n := t.S(0xBA), vis := Max(1, Floor(this.zh * Gfx.esc / Max(1, this.AltoLinea(t)))), mx := n - vis
+        t := this.Doc, n := t.Lineas(), vis := Max(1, Floor(this.zh * Gfx.esc / Max(1, this.AltoLinea(t)))), mx := n - vis
         if (mx <= 0)
             return
         al := Max(28, this.zh * vis / n), y0 := this.zy + (this.zh - al) * Min(mx, t.S(0xCE)) / mx, d := y >= y0 && y <= y0 + al ? y - y0 : al / 2
+        ; el mouse solo anota adónde ir; el desplazamiento se hace aparte con la última posición.
+        ; Antes cada movimiento movía el texto en el momento y, en archivos grandes, se acumulaban y la barra se trababa y saltaba
         mv(px, py) {
-            t.S(0xB6, 0, Round(Max(0, Min(1, (py - d - this.zy) / Max(1, this.zh - al))) * mx) - t.S(0xCE))
+            this.barraIr := {t: t, f: Round(Max(0, Min(1, (py - d - this.zy) / Max(1, this.zh - al))) * mx)}
+            if !this.barraPend
+                this.barraPend := true, SetTimer(ObjBindMethod(this, "BarraVMueve"), -1)
         }
         mv(x, y), this.arrastre := mv
+    }
+    static barraIr := 0, barraPend := false
+    static BarraVMueve() {
+        this.barraPend := false
+        if !(q := this.barraIr)
+            return
+        this.barraIr := 0, d := q.f - q.t.S(0xCE)
+        if d
+            Diag.Mide("mover el texto (barra)", (*) => q.t.S(0xB6, 0, d)), this.RefrescaScroll()
     }
     static PintaEstado(W, H) {
         P := Tema.P, t := this.Doc, y := H - 28, q := t.Sel
@@ -6890,9 +8254,17 @@ class App {
             L := ["Automático"]
             for v in Orto.Idiomas()
                 L.Push(v)
-            K("aidi", F("Idioma del corrector", this.idiomaO = "" ? "El de tu Windows: " Orto.idioma : "Los que tenés instalados en Windows"), L, this.idiomaO = "" ? 1 : this.Ind(L, this.idiomaO), (i) => (this.idiomaO := i = 1 ? "" : Orto.nombres[i - 1], Orto.Init()))
+            K("aidi", F("Idioma del corrector", this.idiomaO = "" ? Tr("Según el idioma del texto. Ahora:") " " Orto.idioma : "Los que tenés instalados en Windows"), L, this.idiomaO = "" ? 1 : this.Ind(L, this.idiomaO), (i) => (this.idiomaO := i = 1 ? "" : Orto.nombres[i - 1], Orto.Init()))
         }
         q := F("Autocorrección", "Al terminar una palabra, corrige solo los errores que Windows tiene claros"), this.Llave("aaut", xi + wi - 58, q + 20, this.autoC, () => this.autoC := !this.autoC)
+        q := F("Herramientas de escritura", "El lápiz de arriba: reescribir, resumir, cambiar el tono. Se abren en tu navegador"), this.Llave("aia", xi + wi - 58, q + 20, this.iaOn, () => (this.iaOn := !this.iaOn, this.Refresca()))
+        if this.iaOn {
+            q := F("Gemini adentro del Bloc", this.ClaveIA() != "" ? "Con tu clave: el lápiz trabaja sin abrir el navegador" : "Con una clave gratis de Google AI Studio, sin abrir el navegador"), id := "agem"
+            this.Fondo(id, cx, q + 13, 200, 36, 6, P.num), Gfx.Borde(cx, q + 13, 200, 36, 6, P.borde), Gfx.Texto(this.ClaveIA() != "" ? "Cambiar la clave" : "Poner una clave", cx, q + 12, 200, 36, 13.5, P.texto, 1)
+            this.Hit(id, cx, q + 13, 200, 36, () => this.PideClave())
+            if (this.ClaveIA() = "")
+                K("aias", F("Sin clave, abrir en", "El texto que elegís se manda a ese sitio, con tu cuenta"), ["Copilot", "ChatGPT"], this.iaSitio = "ChatGPT" ? 2 : 1, (i) => this.iaSitio := i = 2 ? "ChatGPT" : "Copilot")
+        }
         S("Archivos")
         q := F("Guardado automático", "Guarda solo, cada pocos segundos, los archivos que ya tienen nombre"), this.Llave("aagu", xi + wi - 58, q + 20, this.autoG, () => this.autoG := !this.autoG)
         q := F("Versiones anteriores", "Conserva las últimas 20 versiones de cada archivo que guardás"), this.Llave("aver", xi + wi - 58, q + 20, this.versOn, () => this.versOn := !this.versOn)

@@ -5,7 +5,7 @@
 ;@Ahk2Exe-SetDescription Instalador de Bloc Moderno
 ;@Ahk2Exe-SetCompanyName EsqueletonBX
 ;@Ahk2Exe-SetCopyright © 2026 EsqueletonBX
-;@Ahk2Exe-SetVersion 1.6.0
+;@Ahk2Exe-SetVersion 1.8.0
 ;@Ahk2Exe-SetMainIcon BlocModerno.ico
 ; ══════════════════════════════════════════════════════════════════════
 ;  INSTALADOR DE BLOC MODERNO  ·  AutoHotkey v2.0.35
@@ -23,7 +23,7 @@
 
 ; ── Datos del programa: para otra app alcanza con cambiar esto y el FileInstall de Copia() ──
 global APP := "Bloc Moderno"
-global VERSION := "1.6.0"                  ; subila en cada versión nueva, igual que arriba
+global VERSION := "1.8.0"                  ; subila en cada versión nueva, igual que arriba
 global EDITOR := "EsqueletonBX"
 global CLAVE := "BlocModerno"         ; nombre interno: no lo cambies entre versiones
 global EXE := "BlocModerno.exe"
